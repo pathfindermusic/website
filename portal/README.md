@@ -2228,6 +2228,25 @@ shared code in `js/events-common.js`; database in `supabase/events.sql`.
   order ("smith alice"). Still lists only active and trial students of the
   event's studio. The box is no longer shown when editing an existing
   performance (it used to wipe the fixed student there). `events-common.js` only.
+- **Events: closing reminders (Nov 2026).** On an event, admins get a
+  **✉️ Closing reminders** button with three personal email groups, built from the
+  bookings on the page: (1) students with a piece named — *please confirm it is
+  final*; (2) students whose piece is TBA / "to be advised" / "don't know yet" /
+  "not finalised yet" and similar (matched as whole answers only, so a real title
+  like "Don't Know Why" stays a piece; any row can be flipped with *treat as…*) —
+  *please update your booking ASAP*; a student with both kinds gets one email in
+  group 2; (3) teachers — the backing tracks still to prepare for their students
+  (only those with no link recorded yet; backing tracks with no teacher on file
+  are listed as a warning). Each email lists that person's own performances or
+  students. Band members are each emailed about their band's performance. The
+  wording is editable (`{{first_name}}`, `{{details}}`, `{{event}}`, `{{when}}`,
+  `{{deadline}}`, `{{link}}`), there is a preview for the first ticked person, and
+  anyone can be unticked. Emails go out one by one through `send-email` from the
+  event's studio address (or the recipient's studio when the event is for all
+  studios), with no BCC copy to the studio; they are recorded in the email log.
+  `netlify/functions/send-email.js`: the `teachers` mode now accepts an optional
+  `teacherIds` list to write to selected teachers only. Files: `events.html`,
+  `send-email.js`. No SQL.
 - **Farewell email names the last lesson (Nov 2026).** Starting the End enrolment
   checklist (the *End enrolment* button on a checklist, *Start now* under the
   student's ending option, or closing the planned *End enrolment* task) now first

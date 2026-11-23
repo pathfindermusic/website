@@ -68,6 +68,17 @@
     .ev-preview b { color: var(--charcoal); } .ev-preview .warn { color: #b45309; font-weight: 600; }
     .ev-stat { font-size: .82rem; color: var(--dark-grey); margin-bottom: .8rem; }
     .ev-stat b { color: var(--charcoal); }
+    .rm-sec { border: 1px solid var(--light-grey); border-radius: var(--r-sm); padding: .8rem .9rem; margin-bottom: .9rem; }
+    .rm-sec h4 { margin: 0 0 .15rem; font-size: .92rem; color: var(--charcoal); display: flex; justify-content: space-between; gap: .6rem; }
+    .rm-sec h4 span { font-weight: 500; color: var(--mid-grey); font-size: .78rem; }
+    .rm-row { display: flex; gap: .55rem; align-items: flex-start; padding: .35rem 0; border-top: 1px solid var(--light-grey); font-size: .84rem; cursor: pointer; }
+    .rm-row:first-child { border-top: none; }
+    .rm-sub { color: var(--dark-grey); font-size: .78rem; }
+    .rm-sub a { margin-left: .4rem; font-size: .72rem; }
+    .rm-none { color: var(--mid-grey); font-size: .82rem; padding: .3rem 0; }
+    .rm-list { max-height: 210px; overflow: auto; margin: .5rem 0; }
+    .rm-sec textarea { min-height: 150px; font-size: .8rem; }
+    .rm-prev { white-space: pre-wrap; background: #faf8f5; border: 1px dashed var(--light-grey); border-radius: var(--r-sm); padding: .6rem .7rem; font-size: .78rem; margin-top: .4rem; max-height: 230px; overflow: auto; }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -145,6 +156,53 @@
     </div>
 
   </main>
+</div>
+
+<!-- ============ MODAL: closing reminders ============ -->
+<div class="modal-overlay hidden" id="remindModal">
+  <div class="modal" style="max-width:820px">
+    <div class="modal-header">
+      <div class="modal-title">Closing reminders</div>
+      <button class="modal-close" onclick="closeModal('remindModal')">×</button>
+    </div>
+    <div class="modal-body" style="max-height:72vh;overflow:auto">
+      <div class="form-hint" style="margin-bottom:.8rem">Built from the bookings on this page. Each email is personal — it lists that student's own performance(s), or that teacher's own backing tracks. Untick anyone you do not want to email, and use <b>treat as…</b> if a piece was read wrongly. Each send goes out straight away; they are recorded in the Notifications history.</div>
+
+      <div class="rm-sec">
+        <h4><div>1 · Piece named — ask to confirm</div><span id="rmCountC"></span></h4>
+        <div class="rm-list" id="rmListC"></div>
+        <label class="form-label">Subject</label><input class="form-input" id="rm_subC" oninput="rmPreview()">
+        <label class="form-label" style="margin-top:.4rem">Wording <span style="font-weight:400">— {{first_name}}, {{details}}, {{event}}, {{when}}, {{deadline}}, {{link}} are filled in</span></label>
+        <textarea class="form-textarea" id="rm_bodyC" oninput="rmPreview()"></textarea>
+        <details style="margin-top:.4rem"><summary style="cursor:pointer;font-size:.8rem">Preview</summary><div class="rm-prev" id="rmPrevC"></div></details>
+        <div style="text-align:right;margin-top:.5rem"><button class="btn btn-primary btn-sm" id="rmSendC" onclick="rmSend('confirm')">Send to ticked students</button></div>
+      </div>
+
+      <div class="rm-sec">
+        <h4><div>2 · No piece yet (TBA…) — ask to update ASAP</div><span id="rmCountU"></span></h4>
+        <div class="rm-list" id="rmListU"></div>
+        <label class="form-label">Subject</label><input class="form-input" id="rm_subU" oninput="rmPreview()">
+        <label class="form-label" style="margin-top:.4rem">Wording</label>
+        <textarea class="form-textarea" id="rm_bodyU" oninput="rmPreview()"></textarea>
+        <details style="margin-top:.4rem"><summary style="cursor:pointer;font-size:.8rem">Preview</summary><div class="rm-prev" id="rmPrevU"></div></details>
+        <div style="text-align:right;margin-top:.5rem"><button class="btn btn-primary btn-sm" id="rmSendU" onclick="rmSend('update')">Send to ticked students</button></div>
+      </div>
+
+      <div class="rm-sec">
+        <h4><div>3 · Teachers — backing tracks still to prepare</div><span id="rmCountT"></span></h4>
+        <div class="form-hint">Only backing tracks with no link recorded yet are listed.</div>
+        <div class="rm-list" id="rmListT"></div>
+        <div class="form-hint" id="rmNoTeacher" style="color:#b45309"></div>
+        <label class="form-label">Subject</label><input class="form-input" id="rm_subT" oninput="rmPreview()">
+        <label class="form-label" style="margin-top:.4rem">Wording</label>
+        <textarea class="form-textarea" id="rm_bodyT" oninput="rmPreview()"></textarea>
+        <details style="margin-top:.4rem"><summary style="cursor:pointer;font-size:.8rem">Preview</summary><div class="rm-prev" id="rmPrevT"></div></details>
+        <div style="text-align:right;margin-top:.5rem"><button class="btn btn-primary btn-sm" id="rmSendT" onclick="rmSend('teachers')">Send to ticked teachers</button></div>
+      </div>
+      <div class="form-hint" id="rmStatus"></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-ghost" onclick="closeModal('remindModal')">Close</button></div>
+  </div>
 </div>
 
 <!-- ============ MODAL: who to invite ============ -->
@@ -586,6 +644,7 @@ function renderDetail() {
       ${s === 'open'   ? '<button class="btn btn-secondary btn-sm" onclick="setStatus(\'closed\')">Close bookings</button>' : ''}
       ${s === 'closed' ? '<button class="btn btn-secondary btn-sm" onclick="setStatus(\'open\')">Reopen bookings</button>' : ''}
       ${tixAvailable ? `<a class="btn btn-secondary btn-sm" href="ticket-sales.html?event=${ev.id}">🎟️ Ticket sales</a>` : ''}
+      <button class="btn btn-secondary btn-sm" onclick="openReminders()">✉️ Closing reminders</button>
       <button class="btn btn-secondary btn-sm" onclick="openEventModal('${ev.id}')">✏️ Edit</button>
       <button class="btn btn-secondary btn-sm" onclick="location.href='event-promo.html?event=${ev.id}'">📣 Posters &amp; leaflets</button>
       <button class="btn btn-secondary btn-sm" onclick="window.print()">🖨️ Print</button>
@@ -915,6 +974,296 @@ function startInvitation() {
   const drafts = who === 'both' ? [d.students, d.teachers] : [d[who]];
   sessionStorage.setItem('notifPrefill', JSON.stringify({ drafts }));
   location.href = 'notifications.html';
+}
+
+// ============================================================
+// CLOSING REMINDERS (admin)
+//   1. students with a piece named  -> please confirm it is final
+//   2. students with no piece yet   -> please update your booking
+//   3. teachers                     -> backing tracks still to prepare
+// Built from the grid already on the page; each email is personal (their own
+// performances / their own students), reviewed here, sent one by one through
+// the same send-email function the Notifications page uses.
+// ============================================================
+
+// "TBA", "To be advised", "Dont know yet", "Not finalised yet" ... = no piece yet.
+// Whole-answer patterns only, so a real title such as "Don't Know Why" stays a
+// piece; the admin can still flip any row in the review list.
+function normPiece(p) {
+  return String(p ?? '').toLowerCase().replace(/[‘’'`]/g, '').replace(/\./g, '')
+    .replace(/[!,;:?]+$/g, '').replace(/\s+/g, ' ').trim();
+}
+const UNSET_PIECE_RES = [
+  /^$/,
+  /^(tba|tbc|tbd|tbn|tbe|na|n\/a|none|nil|unknown|\?+|-+|x+)$/,
+  /^(tba|tbc|tbd)\b/,                                                  // "TBA - teacher will advise"
+  /^(piece |song |repertoire )?(is |are )?to be (advised|announced|confirmed|decided|determined|finali[sz]ed|chosen|selected|nominated|named|agreed)( later| soon| yet)?$/,
+  /^(i |we )?(dont|do not) know( yet| right now| what| which)?( yet)?$/,
+  /^(not|yet to be) (yet )?(finali[sz]ed|decided|chosen|selected|confirmed|picked|sure|known|nominated|named|agreed)( yet)?$/,
+  /^(unsure|undecided|no idea|not sure)( yet)?$/,
+  /^(i |we )?(havent|have not) (yet )?(decided|chosen|picked|selected|finali[sz]ed)( yet)?$/,
+  /^(still )?(deciding|choosing|thinking|working on it)$/,
+  /^(will|to) (advise|confirm|decide|let you know|tell you)( later| soon)?$/,
+  /^waiting (for|on) (my )?teacher/,
+];
+function isUnsetPiece(p) {
+  const n = normPiece(p);
+  return UNSET_PIECE_RES.some(re => re.test(n));
+}
+
+let rm = { off: new Set(), flip: {}, studios: null };   // off: unticked recipients; flip: bookingId -> unset?
+
+function rmClean(s) { return String(s ?? '').replace(/\*\*/g, '').replace(/\[/g, '(').replace(/\]/g, ')').trim(); }
+
+// Who gets what, worked out from the grid
+function reminderModel() {
+  const ev = grid.event;
+  const students = new Map(), teachers = new Map(), noTeacher = [];
+  grid.bookings.forEach(b => {
+    const auto  = isUnsetPiece(b.piece);
+    const unset = (b.id in rm.flip) ? rm.flip[b.id] : auto;
+    const when  = `Block ${b.block}, about ${PF.clock(PF.slotMinute(ev, b.block, b.position))}`;
+    const perf  = { id: b.id, piece: b.piece, instrument: b.instrument, when, band: b.band_name || '', unset, auto };
+    const people = (b.band_name && (b.members ?? []).length)
+      ? b.members : [{ student_id: b.student_id, name: b.student_name }];
+    people.forEach(m => {
+      if (!m.student_id) return;
+      let s = students.get(m.student_id);
+      if (!s) { s = { id: m.student_id, name: m.name, perfs: [] }; students.set(m.student_id, s); }
+      s.perfs.push(perf);
+    });
+    if (b.accompaniment === 'backing_track' && !safeUrl(b.backing_track_url)) {
+      const item = { student: b.student_name, piece: b.piece, unset, instrument: b.instrument, when, notes: b.notes || '', teacherName: b.teacher_name || '' };
+      if (b.teacher_id) {
+        let t = teachers.get(b.teacher_id);
+        if (!t) { t = { id: b.teacher_id, name: b.teacher_name || 'Teacher', items: [] }; teachers.set(b.teacher_id, t); }
+        t.items.push(item);
+      } else noTeacher.push(item);
+    }
+  });
+  const all = [...students.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    confirm: all.filter(s => !s.perfs.some(p => p.unset)),
+    update:  all.filter(s =>  s.perfs.some(p => p.unset)),
+    teachers: [...teachers.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    noTeacher,
+  };
+}
+
+function rmDefaults(ev) {
+  const when = `${PF.fmtDate(ev.event_date)}, ${PF.timeRange(ev)}`;
+  return {
+    subC: `Please confirm your piece for ${ev.name}`,
+    bodyC:
+`Hi {{first_name}},
+
+Bookings for **{{event}}** ({{when}}) are about to close, and we are finalising the program.
+
+This is what we have for you:
+
+{{details}}
+
+Please check that this is the piece you will perform. If it is, there is nothing more you need to do. If you would like to change it, please update your booking in the Portal. {{deadline}}
+
+[Update my booking]({{link}})
+
+If you have any trouble signing in, just reply to this email and we will sort it out.
+
+We look forward to hearing you play!`,
+    subU: `Action needed: tell us your piece for ${ev.name}`,
+    bodyU:
+`Hi {{first_name}},
+
+Bookings for **{{event}}** ({{when}}) are about to close, and we do not have your piece yet. {{deadline}}
+
+{{details}}
+
+Please update your booking in the Portal with your piece **as soon as possible**. It helps us finalise the program, and your teacher needs to know it if you are using a backing track.
+
+[Update my booking]({{link}})
+
+If you have any trouble signing in, just reply to this email and we will sort it out.
+
+Thank you!`,
+    subT: `Backing tracks still needed for ${ev.name}`,
+    bodyT:
+`Hi {{first_name}},
+
+A reminder that **{{event}}** is on {{when}} and bookings are about to close. These backing tracks still need to be prepared for your students:
+
+{{details}}
+
+Please reply to the backing-track task in your My Tasks list with a link (a YouTube link, or a file on our Google Drive) and we will add it to the running order. Some pieces above may still change if a student has not finalised their choice.
+
+[Open the event]({{link}})
+
+Thank you for supporting your students!`,
+  };
+}
+
+function rmVars(ev, details) {
+  const url = PF.shareUrl(ev.id);
+  return {
+    event: rmClean(ev.name),
+    when: `${PF.fmtDate(ev.event_date)}, ${PF.timeRange(ev)}`,
+    deadline: ev.booking_deadline ? `Bookings close on **${PF.fmtDate(ev.booking_deadline)}**.` : '',
+    link: url,
+    details,
+  };
+}
+function rmFill(tpl, vars) {
+  return String(tpl).replace(/\{\{\s*(event|when|deadline|link|details)\s*\}\}/g, (m, k) => vars[k] ?? '');
+}
+
+function rmStudentDetails(kind, s) {
+  const line = p => `• ${p.unset ? '' : rmClean(p.piece) + ' — '}${rmClean(p.instrument)}, ${p.when}${p.band ? ` (band: ${rmClean(p.band)})` : ''}`;
+  if (kind === 'confirm') return s.perfs.map(line).join('\n');
+  const need = s.perfs.filter(p => p.unset), have = s.perfs.filter(p => !p.unset);
+  return `Still needs a piece:\n${need.map(line).join('\n')}` +
+         (have.length ? `\n\nPiece already named (please check it is final):\n${have.map(line).join('\n')}` : '');
+}
+function rmTeacherDetails(t) {
+  return t.items.map(i =>
+    `• ${rmClean(i.student)} — ${i.unset ? 'piece not named yet' : rmClean(i.piece)} (${rmClean(i.instrument)}, ${i.when})` +
+    (i.notes ? ` — note: ${rmClean(i.notes).slice(0, 160)}` : '')).join('\n');
+}
+
+function openReminders() {
+  const ev = grid.event, d = rmDefaults(ev);
+  rm = { off: new Set(), flip: {}, studios: rm.studios };
+  ['subC', 'bodyC', 'subU', 'bodyU', 'subT', 'bodyT'].forEach(k => { document.getElementById('rm_' + k).value = d[k]; });
+  renderReminders();
+  openModal('remindModal');
+}
+
+function rmToggle(key, on) { if (on) rm.off.delete(key); else rm.off.add(key); renderReminders(true); }
+function rmFlip(id, unset) { rm.flip[id] = unset; renderReminders(); }
+
+function renderReminders() {
+  const m = reminderModel();
+  const sel = (arr, p) => arr.filter(x => !rm.off.has(p + x.id));
+  const row = (key, name, inner) => `<label class="rm-row"><input type="checkbox" ${rm.off.has(key) ? '' : 'checked'} onchange="rmToggle('${key}', this.checked)"><div><b>${PF.esc(name)}</b>${inner}</div></label>`;
+  const perfHtml = p => `<div class="rm-sub">${p.unset ? '<em>no piece yet</em>' : '“' + PF.esc(p.piece) + '”'} · ${PF.esc(p.instrument)}, ${PF.esc(p.when)}${p.band ? ' · band ' + PF.esc(p.band) : ''}
+      <a href="#" onclick="rmFlip('${p.id}', ${!p.unset});return false">${p.unset ? 'treat as named' : 'treat as not named'}</a></div>`;
+
+  document.getElementById('rmCountC').textContent = `${sel(m.confirm, 's:').length} of ${m.confirm.length}`;
+  document.getElementById('rmCountU').textContent = `${sel(m.update, 's:').length} of ${m.update.length}`;
+  document.getElementById('rmCountT').textContent = `${sel(m.teachers, 't:').length} of ${m.teachers.length}`;
+  document.getElementById('rmListC').innerHTML = m.confirm.map(s => row('s:' + s.id, s.name, s.perfs.map(perfHtml).join(''))).join('')
+    || '<div class="rm-none">Nobody — every booked student is in the other list.</div>';
+  document.getElementById('rmListU').innerHTML = m.update.map(s => row('s:' + s.id, s.name, s.perfs.map(perfHtml).join(''))).join('')
+    || '<div class="rm-none">Nobody — every booking has a piece named.</div>';
+  document.getElementById('rmListT').innerHTML = m.teachers.map(t => row('t:' + t.id, t.name,
+      t.items.map(i => `<div class="rm-sub">${PF.esc(i.student)} · ${i.unset ? '<em>piece not named yet</em>' : '“' + PF.esc(i.piece) + '”'} · ${PF.esc(i.instrument)}, ${PF.esc(i.when)}</div>`).join(''))).join('')
+    || '<div class="rm-none">No backing tracks are outstanding.</div>';
+  document.getElementById('rmNoTeacher').innerHTML = m.noTeacher.length
+    ? `⚠ ${m.noTeacher.length} backing track${m.noTeacher.length === 1 ? '' : 's'} with no teacher on file (nobody to email): ${m.noTeacher.map(i => PF.esc(i.student) + (i.teacherName ? ' (teacher given: ' + PF.esc(i.teacherName) + ')' : '')).join('; ')}`
+    : '';
+  document.getElementById('rmSendC').disabled = !sel(m.confirm, 's:').length;
+  document.getElementById('rmSendU').disabled = !sel(m.update, 's:').length;
+  document.getElementById('rmSendT').disabled = !sel(m.teachers, 't:').length;
+  rmPreview();
+}
+
+// One sample, filled in for the first ticked person, so the wording can be judged
+function rmPreview() {
+  const ev = grid.event, m = reminderModel();
+  const show = (id, name, tpl, details) => {
+    document.getElementById(id).textContent = name
+      ? `To: ${name}\n\n` + rmFill(document.getElementById(tpl).value, rmVars(ev, details)).replace(/\{\{\s*first_name\s*\}\}/g, name.split(' ')[0])
+      : 'Nobody ticked.';
+  };
+  const c = m.confirm.find(s => !rm.off.has('s:' + s.id)), u = m.update.find(s => !rm.off.has('s:' + s.id)), t = m.teachers.find(x => !rm.off.has('t:' + x.id));
+  show('rmPrevC', c?.name, 'rm_bodyC', c ? rmStudentDetails('confirm', c) : '');
+  show('rmPrevU', u?.name, 'rm_bodyU', u ? rmStudentDetails('update', u) : '');
+  show('rmPrevT', t?.name, 'rm_bodyT', t ? rmTeacherDetails(t) : '');
+}
+
+async function rmAuthHeaders() {
+  const h = { 'Content-Type': 'application/json' };
+  try {
+    const { data } = await db.auth.getSession();
+    if (data?.session?.access_token) h.Authorization = 'Bearer ' + data.session.access_token;
+  } catch (_) {}
+  return h;
+}
+
+// A studio to send from: the event's, else the recipient's own
+async function rmStudioMap() {
+  if (!rm.studios) {
+    const { data } = await db.from('studios').select('id,name,email').eq('status', 'active');
+    rm.studios = data ?? [];
+  }
+  return rm.studios;
+}
+
+async function rmSend(kind) {                       // 'confirm' | 'update' | 'teachers'
+  const ev = grid.event, m = reminderModel();
+  const isT = kind === 'teachers';
+  const list = (isT ? m.teachers : kind === 'confirm' ? m.confirm : m.update)
+    .filter(x => !rm.off.has((isT ? 't:' : 's:') + x.id));
+  if (!list.length) return;
+  const [subId, bodyId] = isT ? ['rm_subT', 'rm_bodyT'] : kind === 'confirm' ? ['rm_subC', 'rm_bodyC'] : ['rm_subU', 'rm_bodyU'];
+  const subject = document.getElementById(subId).value.trim(), tpl = document.getElementById(bodyId).value;
+  if (!subject || !tpl.trim()) { showToast('Please fill in the subject and the wording.', 'warning'); return; }
+  if (!confirm(`Send ${list.length} email${list.length === 1 ? '' : 's'} now?\n\n${list.slice(0, 12).map(x => '• ' + x.name).join('\n')}${list.length > 12 ? '\n…and ' + (list.length - 12) + ' more' : ''}`)) return;
+
+  const btns = ['rmSendC', 'rmSendU', 'rmSendT'].map(id => document.getElementById(id));
+  btns.forEach(b => b.disabled = true);
+  const status = document.getElementById('rmStatus');
+  try {
+    // Which studio's address each email comes from
+    const studios = await rmStudioMap();
+    const byId = Object.fromEntries(studios.map(s => [s.id, s]));
+    let home = {};
+    if (!ev.studio_id) {
+      const ids = list.map(x => x.id);
+      const { data } = isT ? await db.from('teachers').select('id,studio_ids').in('id', ids)
+                           : await db.from('students').select('id,studio_id').in('id', ids);
+      (data ?? []).forEach(r => { home[r.id] = isT ? (r.studio_ids ?? [])[0] : r.studio_id; });
+    }
+    const studioFor = id => {
+      const s = byId[ev.studio_id ?? home[id]] ?? studios.find(x => x.email);
+      return s?.email ? s : null;
+    };
+
+    const headers = await rmAuthHeaders();
+    let done = 0, sent = 0; const problems = [];
+    const queue = [...list];
+    const worker = async () => {
+      while (queue.length) {
+        const x = queue.shift();
+        const st = studioFor(x.id);
+        if (!st) { problems.push(`${x.name} (no studio email)`); done++; continue; }
+        const details = isT ? rmTeacherDetails(x) : rmStudentDetails(kind, x);
+        const body = rmFill(tpl, rmVars(ev, details));
+        try {
+          const res = await fetch('/.netlify/functions/send-email', {
+            method: 'POST', headers,
+            body: JSON.stringify({
+              action: 'send', mode: isT ? 'teachers' : 'students',
+              ...(isT ? { teacherIds: [x.id] } : { studentIds: [x.id] }),
+              from: st.email, fromName: `Pathfinder Music Lessons (${st.name})`,
+              subject, bodyText: body, sentBy: me?.id ?? null,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.sent > 0) sent++;
+          else problems.push(`${x.name} (${data?.unreachable ? 'no email address' : (data?.error || 'not sent')})`);
+        } catch (e) { problems.push(`${x.name} (${e.message})`); }
+        done++;
+        status.textContent = `Sending… ${done} of ${list.length}`;
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    status.textContent = `Sent ${sent} of ${list.length}.` + (problems.length ? ` Not sent: ${problems.join('; ')}` : '');
+    showToast(problems.length ? `Sent ${sent} of ${list.length} — see the list at the bottom for the rest.` : `Sent ${sent} email${sent === 1 ? '' : 's'}.`,
+              problems.length ? 'warning' : 'success');
+  } catch (e) {
+    status.textContent = 'Could not send: ' + e.message;
+    showToast('Could not send: ' + e.message, 'error');
+  }
+  renderReminders();
 }
 
 // ============================================================

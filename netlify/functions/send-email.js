@@ -30,7 +30,8 @@
 //   occurrence    { occurrenceId }   (used by automatic emails)
 //   Any student mode may also carry { notBookedEventId } — students with a
 //   booked performance at that event are left out (concert reminders).
-//   teachers      { studioIds? }     (active teachers; no studioIds = all of them.
+//   teachers      { studioIds?, teacherIds? }  (active teachers; no studioIds = all of them;
+//                                     teacherIds narrows it to those teachers only.
 //                                     Placeholders: {{first_name}} / {{student_name}} are
 //                                     the TEACHER's name; {{portal_link}} is not offered.)
 // ============================================================
@@ -256,10 +257,15 @@ exports.handler = async (event) => {
       teacherRows = trows
         .filter(t => profById[t.user_id])
         .filter(t => !ids.length || !(t.studio_ids?.length) || t.studio_ids.some(x => ids.includes(x)))
+        // Optional: only these teachers (a message written for one teacher,
+        // e.g. the events page's backing-track reminders)
+        .filter(t => !Array.isArray(body.teacherIds) || body.teacherIds.includes(t.id))
         .map(t => ({ ...t, profile: profById[t.user_id] }));
-      audienceLabel = ids.length
-        ? `Teachers — ${await studioNamesLabel(ids)}`
-        : 'Teachers (all studios)';
+      audienceLabel = Array.isArray(body.teacherIds)
+        ? `Teachers — ${teacherRows.length} selected`
+        : ids.length
+          ? `Teachers — ${await studioNamesLabel(ids)}`
+          : 'Teachers (all studios)';
 
     } else {
       return json(400, { error: `Unknown recipient mode: ${mode}` });
