@@ -2228,25 +2228,6 @@ shared code in `js/events-common.js`; database in `supabase/events.sql`.
   order ("smith alice"). Still lists only active and trial students of the
   event's studio. The box is no longer shown when editing an existing
   performance (it used to wipe the fixed student there). `events-common.js` only.
-- **Events: closing reminders (Nov 2026).** On an event, admins get a
-  **✉️ Closing reminders** button with three personal email groups, built from the
-  bookings on the page: (1) students with a piece named — *please confirm it is
-  final*; (2) students whose piece is TBA / "to be advised" / "don't know yet" /
-  "not finalised yet" and similar (matched as whole answers only, so a real title
-  like "Don't Know Why" stays a piece; any row can be flipped with *treat as…*) —
-  *please update your booking ASAP*; a student with both kinds gets one email in
-  group 2; (3) teachers — the backing tracks still to prepare for their students
-  (only those with no link recorded yet; backing tracks with no teacher on file
-  are listed as a warning). Each email lists that person's own performances or
-  students. Band members are each emailed about their band's performance. The
-  wording is editable (`{{first_name}}`, `{{details}}`, `{{event}}`, `{{when}}`,
-  `{{deadline}}`, `{{link}}`), there is a preview for the first ticked person, and
-  anyone can be unticked. Emails go out one by one through `send-email` from the
-  event's studio address (or the recipient's studio when the event is for all
-  studios), with no BCC copy to the studio; they are recorded in the email log.
-  `netlify/functions/send-email.js`: the `teachers` mode now accepts an optional
-  `teacherIds` list to write to selected teachers only. Files: `events.html`,
-  `send-email.js`. No SQL.
 - **Farewell email names the last lesson (Nov 2026).** Starting the End enrolment
   checklist (the *End enrolment* button on a checklist, *Start now* under the
   student's ending option, or closing the planned *End enrolment* task) now first
@@ -2299,6 +2280,36 @@ shared code in `js/events-common.js`; database in `supabase/events.sql`.
   called from `enquiries.html` and `students.html`. No SQL. Background: in Oct
   2026 a trial checklist sat on a mistaken guitar record while the piano lesson
   was booked on a second record of the same student.
+- **Cash ticket sales at reception (Nov 2026).** Ticket sales page → **💵 Record
+  cash sale** (admins/superuser; enabled while the event is upcoming and "Sell tickets
+  online" is on). The admin enters buyer name, email, performer and number of tickets
+  (1–20), ticks "I have received $X in cash", and the Portal issues the tickets exactly
+  as for an online payment: a `ticket_orders` row with `payment_method = 'cash'` and
+  `sold_by` = the admin, issued through the same atomic `ticket_issue_order()`, the same
+  `TK-…` numbers/QR codes, emailed PDF (also retried by `reconcile-ticket-orders` if the
+  email fails), door check-in and refund (void) rules. Done by `ticket-admin` action
+  `cashSale` — the price is the event's price, never the browser's; a repeat of the same
+  sale within 60 s is refused (double-click guard). After the sale the admin can **🖨️
+  Print tickets** (action `pdf`, also on every paid order's detail). Orders show a **Cash**
+  pill, Takings splits cash/online, the CSV has a Payment column, and refunding a cash
+  order says to hand the cash back first. `check` (eWAY) is refused for cash orders.
+  Migration 52: `supabase/ticket-cash-sales.sql` (columns + CHECKs + guard locks the method
+  and seller). Run it BEFORE pushing, or the button reports a database error.
+- **Clone lesson no longer double-books (Nov 2026).** An admin reported Clone
+  sometimes creating several lessons in one slot. Causes, all in
+  `lessons.html`: (1) the "Clone Lesson" button stayed live during the clash
+  check and the inserts, so repeat clicks each passed the clash check before
+  the first clone existed and each created its own new lesson (a unique
+  `(lesson_id, date)` rule can't help — every clone is a different lesson);
+  (2) `checkCloneClash()` skipped the whole source lesson, so other
+  occurrences of the same series (e.g. next week's regular lesson) and the
+  source occurrence itself weren't treated as clashes; (3) the roster insert
+  wasn't checked and a failed save left a half-built lesson behind. Now
+  `saveClone()` sets a synchronous `cloneSaving` flag and disables the button
+  ("Cloning…"); the clash check only ignores *cancelled* occurrences (cloning
+  onto the source's own live slot says so); every insert is checked and a
+  failed clone deletes its partial lesson/roster/occurrence; a failing
+  notification step no longer reports as a failed clone.
 - **Events: backing-track link on a performance (Nov 2026).** The teacher
   replies to their "Backing track for ..." task with a YouTube / Google Drive link;
   an admin or the superuser then records it on the performance: open the
@@ -2754,6 +2765,7 @@ Responsive Shared Page** with our secret key on the server.
 | Functions | `ticket-event` (public read), `ticket-checkout` (creates order + eWAY page), `ticket-confirm` (verify + issue + email), `ticket-admin` (resend / check / refund; admin bearer token), `reconcile-ticket-orders` (scheduled every 10 min) |
 | Shared code | `netlify/functions/lib/tickets.js` (eWAY client, `settleOrder`, PDF with `pdf-lib` + `qrcode`, email shell). `lib/` has no `index.js`/`lib.js`, so Netlify bundles it but doesn't deploy it as a function |
 | Dependencies | repo-root `package.json` (`pdf-lib`, `qrcode`) — Netlify installs these at build; the rest of the site still needs no build |
+| Cash at reception | `supabase/ticket-cash-sales.sql` (migration 52) + `ticket-admin` actions `cashSale` / `pdf` + **Record cash sale** on `portal/ticket-sales.html` — same orders/tickets/email as online, `payment_method = 'cash'` |
 | Admin UI | `portal/ticket-sales.html` (orders, door check-in, by performer, CSV); `events.html` edit form has **Sell tickets online** + price + note |
 
 **Flow and why it is safe**

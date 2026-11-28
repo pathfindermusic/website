@@ -807,7 +807,7 @@
     </div>
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="closeCloneModal()">Cancel</button>
-      <button class="btn btn-primary" onclick="saveClone()">Clone Lesson</button>
+      <button class="btn btn-primary" id="cloneSaveBtn" onclick="saveClone()">Clone Lesson</button>
     </div>
   </div>
 </div>
@@ -3867,6 +3867,20 @@ function closeCloneModal() {
   cloneStudentBalances = {};
 }
 
+// Cloning takes a few round-trips (clash check, then up to four inserts), so
+// the button must lock the moment it's clicked: a second click while the first
+// is still running would pass the clash check before the first clone is saved
+// and create a second, identical lesson. The flag is set synchronously, before
+// any await, so even a rapid double-click can't slip through.
+let cloneSaving = false;
+function setCloneBusy(busy) {
+  cloneSaving = busy;
+  const btn = document.getElementById('cloneSaveBtn');
+  if (!btn) return;
+  btn.disabled = busy;
+  btn.textContent = busy ? 'Cloning…' : 'Clone Lesson';
+}
+
 function showCloneClashError(msg) {
   const el = document.getElementById('cloneClashError');
   document.getElementById('cloneClashMsg').textContent = msg;
@@ -3879,7 +3893,7 @@ function showCloneClashError(msg) {
 // the "freed slot" logic in saveLesson()'s clash detection, but scoped
 // to a single date instead of a whole recurrence pattern, since a
 // clone is always exactly one occurrence.
-async function checkCloneClash(date, teacherId, startTime, duration, studentIds, excludeLessonId) {
+async function checkCloneClash(date, teacherId, startTime, duration, studentIds, sourceOccId) {
   const newStart = timeToMins(startTime);
   const newEnd   = newStart + duration;
 
@@ -3888,7 +3902,11 @@ async function checkCloneClash(date, teacherId, startTime, duration, studentIds,
     .eq('date', date)
     .neq('status', 'cancelled');
 
-  const candidateOccs = (occs ?? []).filter(o => o.lesson_id !== excludeLessonId);
+  // Every other occurrence counts — including other dates' worth of the
+  // same lesson series. The source occurrence is only skipped when it is
+  // cancelled (already filtered out above); a live source occurrence at the
+  // same slot is a clash like any other (the clone doesn't replace it).
+  const candidateOccs = occs ?? [];
   if (candidateOccs.length === 0) return null;
 
   const lessonIds = [...new Set(candidateOccs.map(o => o.lesson_id))];
@@ -3933,6 +3951,9 @@ async function checkCloneClash(date, teacherId, startTime, duration, studentIds,
     const freed = roster.size > 0 && marks.length >= roster.size && marks.every(s => NO_LESSON.has(s));
     if (freed) continue; // fully absent/cancelled — slot is open
 
+    if (o.id === sourceOccId) {
+      return 'That is the same date and time as the lesson being cloned — please choose a different date or time.';
+    }
     if (l.teacher_id === teacherId) {
       return 'The teacher is already teaching another lesson at this time on this date.';
     }
@@ -3950,6 +3971,16 @@ async function checkCloneClash(date, teacherId, startTime, duration, studentIds,
 }
 
 async function saveClone() {
+  if (cloneSaving) return;     // already running — ignore repeat clicks
+  setCloneBusy(true);
+  try {
+    await saveCloneInner();
+  } finally {
+    setCloneBusy(false);
+  }
+}
+
+async function saveCloneInner() {
   const occ = allOccurrences.find(o => o.id === cloneSourceOccId);
   if (!occ) { showToast('Could not find this lesson to clone.', 'error'); return; }
 
@@ -4005,10 +4036,14 @@ async function saveClone() {
   }
 
   // ---- CLASH DETECTION ----
-  const clashMsg = await checkCloneClash(date, l.teacher_id, time, duration, studentIds, l.id);
+  const clashMsg = await checkCloneClash(date, l.teacher_id, time, duration, studentIds, occ.id);
   if (clashMsg) { showCloneClashError(clashMsg); return; }
 
   // ---- SAVE: a new one-off lesson + its single occurrence + roster ----
+  // Every insert is checked. If any step after the lesson row fails, the
+  // half-built lesson is removed again so a retry starts clean instead of
+  // piling up leftover lessons.
+  let newLessonId = null, occData = null;
   try {
     const { data: lessonData, error: lErr } = await db.from('lessons').insert({
       teacher_id: l.teacher_id, studio_id: l.studio_id, instrument: l.instrument,
@@ -4025,46 +4060,64 @@ async function saveClone() {
     }).select('id').single();
 
     if (lErr) throw new Error(lErr.message);
-    const newLessonId = lessonData.id;
+    newLessonId = lessonData.id;
 
     if (studentIds.length > 0) {
-      await db.from('lesson_students').insert(
+      const { error: sErr } = await db.from('lesson_students').insert(
         studentIds.map(sid => ({ lesson_id: newLessonId, student_id: sid, added_for_occurrence_id: null }))
       );
+      if (sErr) throw new Error(sErr.message);
     }
 
-    const { data: occData, error: oErr } = await db.from('lesson_occurrences').insert({
+    const oRes = await db.from('lesson_occurrences').insert({
       lesson_id: newLessonId, date, status: 'scheduled',
       is_makeup: !!makeupForSid,
       occurrence_notes: cloneNotes || null,
     }).select('id').single();
-    if (oErr) throw new Error(oErr.message);
-
-    // Spend the credit against the NEW occurrence — that is the lesson
-    // it's actually paying for — once the clone has fully succeeded.
-    if (makeupForSid) {
-      const origDate = formatShortDate(parseLocalDate((occ.date ?? '').slice(0, 10)));
-      const { error: cErr } = await db.from('lesson_credit_movements').insert({
-        student_id:        makeupForSid,
-        delta:             -1,
-        reason:            'makeup_booked',
-        note:              `Makeup for lesson cancelled on ${origDate}`,
-        occurrence_id:      occData.id,
-        initiated_by:       currentProfile.id,
-        initiated_by_role:  currentProfile.role,
-      });
-      if (cErr) {
-        showToast('Lesson cloned, but the credit could not be spent: ' + cErr.message, 'warning');
-      }
+    if (oRes.error) throw new Error(oRes.error.message);
+    occData = oRes.data;
+  } catch (err) {
+    let cleanedUp = true;
+    if (newLessonId) {
+      try {
+        await db.from('lesson_occurrences').delete().eq('lesson_id', newLessonId);
+        await db.from('lesson_students').delete().eq('lesson_id', newLessonId);
+        const { data: gone, error: dErr } = await db.from('lessons').delete().eq('id', newLessonId).select('id');
+        if (dErr || !(gone ?? []).length) cleanedUp = false;
+      } catch (_) { cleanedUp = false; }
     }
+    showCloneClashError('Could not clone this lesson: ' + err.message +
+      (cleanedUp ? '' : ' (A partly-created lesson may have been left behind — please check the Lessons grid before trying again.)'));
+    return;
+  }
 
-    showToast('Lesson cloned to the new timeslot.', 'success');
-    closeCloneModal();
-    closeOccModal();
-    loadView();
+  // Spend the credit against the NEW occurrence — that is the lesson
+  // it's actually paying for — once the clone has fully succeeded.
+  if (makeupForSid) {
+    const origDate = formatShortDate(parseLocalDate((occ.date ?? '').slice(0, 10)));
+    const { error: cErr } = await db.from('lesson_credit_movements').insert({
+      student_id:        makeupForSid,
+      delta:             -1,
+      reason:            'makeup_booked',
+      note:              `Makeup for lesson cancelled on ${origDate}`,
+      occurrence_id:      occData.id,
+      initiated_by:       currentProfile.id,
+      initiated_by_role:  currentProfile.role,
+    });
+    if (cErr) {
+      showToast('Lesson cloned, but the credit could not be spent: ' + cErr.message, 'warning');
+    }
+  }
 
-    // The clone is a one-off outside the regular schedule (a makeup when
-    // a credit was spent) — ask whether to tell the student(s).
+  showToast('Lesson cloned to the new timeslot.', 'success');
+  closeCloneModal();
+  closeOccModal();
+  loadView();
+
+  // The clone is a one-off outside the regular schedule (a makeup when
+  // a credit was spent) — ask whether to tell the student(s). A failure
+  // here must not look like the clone failed: it's already saved.
+  try {
     await offerNewLessonEmail({
       // 'makeup' wording only when it is one student's credit; a group clone just says one-off
       kind: (makeupForSid && studentIds.length === 1) ? 'makeup' : 'oneoff',
@@ -4073,7 +4126,7 @@ async function saveClone() {
       teacherId: l.teacher_id, studioId: l.studio_id,
     });
   } catch (err) {
-    showCloneClashError('Could not clone this lesson: ' + err.message);
+    showToast('Lesson cloned, but the notification step failed: ' + err.message, 'warning');
   }
 }
 

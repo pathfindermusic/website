@@ -34,6 +34,11 @@
     .tpill.used { background: #e0e7ff; color: #4338ca; }
     .tpill.void { background: #fee2e2; color: #dc2626; }
     .tpill.unsent { background: #fef3c7; color: #b45309; }
+    .tpill.cash { background: #e0f2fe; color: #0369a1; }
+    .sale-sum { background: var(--off-white, #f6f6f6); border-radius: var(--r-sm); padding: .7rem .9rem; font-size: .9rem; margin-bottom: .8rem; }
+    .sale-sum b { font-size: 1.05rem; }
+    .sale-done { text-align: center; padding: .4rem 0 .2rem; }
+    .sale-done .big { font-size: 1.15rem; font-weight: 800; color: #16a34a; margin-bottom: .35rem; }
     .t-search { min-width: 240px; background-image: none; padding-right: .75rem; }
 
     .sales-bar { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; font-size: .84rem; color: var(--dark-grey);
@@ -103,6 +108,7 @@
         <div class="page-sub" id="pageSub">Loading…</div>
       </div>
       <div style="display:flex;gap:.5rem;flex-wrap:wrap" class="no-print">
+        <button class="btn btn-primary btn-sm" id="cashBtn" onclick="openSale()">💵 Record cash sale</button>
         <a class="btn btn-secondary btn-sm" id="evLink" href="events.html">← Events</a>
       </div>
     </div>
@@ -223,6 +229,45 @@
   </div>
 </div>
 
+<!-- ============ CASH SALE ============ -->
+<div class="modal-overlay hidden" id="saleModal">
+  <div class="modal" style="max-width:500px;">
+    <div class="modal-header">
+      <span class="modal-title" id="saleTitle">Record a cash sale</span>
+      <button class="modal-close" onclick="closeModal('saleModal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="saleForm">
+        <div id="sErr" class="form-error-box hidden"></div>
+        <div class="form-group">
+          <label class="form-label">Buyer's name</label>
+          <input class="form-input" id="sName" maxlength="120" autocomplete="off" oninput="saleUpdate()">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Buyer's email</label>
+          <input class="form-input" type="email" id="sEmail" maxlength="254" autocomplete="off" oninput="saleUpdate()">
+          <span class="form-hint">The tickets are emailed here, just like an online purchase. Check the spelling with the buyer.</span>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Performer they're coming to see</label>
+            <input class="form-input" id="sPerf" maxlength="120" list="sPerfList" autocomplete="off" oninput="saleUpdate()">
+            <datalist id="sPerfList"></datalist>
+          </div>
+          <div class="form-group" style="max-width:120px;">
+            <label class="form-label">Tickets</label>
+            <input class="form-input" type="number" id="sQty" min="1" max="20" value="1" oninput="saleUpdate()">
+          </div>
+        </div>
+        <div class="sale-sum" id="sSum"></div>
+        <label class="check-row"><input type="checkbox" id="sGot" onchange="saleUpdate()"> <span id="sGotLbl">I have received the cash</span></label>
+      </div>
+      <div id="saleDone" class="hidden"></div>
+    </div>
+    <div class="modal-footer" id="saleFoot"></div>
+  </div>
+</div>
+
 <!-- ============ REFUND ============ -->
 <div class="modal-overlay hidden" id="refundModal">
   <div class="modal" style="max-width:460px;">
@@ -231,7 +276,7 @@
       <button class="modal-close" onclick="closeModal('refundModal')">✕</button>
     </div>
     <div class="modal-body">
-      <div class="warn-box"><b>Refund the money in MYeWAY first.</b> This button does not move any money — it only cancels the tickets in the Portal so they can't be used at the door. It can't be undone.</div>
+      <div class="warn-box" id="refundWarn"><b>Refund the money in MYeWAY first.</b> This button does not move any money — it only cancels the tickets in the Portal so they can't be used at the door. It can't be undone.</div>
       <div class="form-group">
         <label class="form-label">Note <span class="text-muted" style="font-weight:400;">(optional)</span></label>
         <input class="form-input" id="fnNote" maxlength="400" placeholder="e.g. Parent couldn't attend — refunded 12 Dec">
@@ -362,6 +407,9 @@ function render() {
 }
 
 function renderBar() {
+  const canSell = ev.tickets_enabled && ev.event_date >= new Date().toLocaleDateString('en-CA', { timeZone: TZ });
+  $('cashBtn').disabled = !canSell;
+  $('cashBtn').title = canSell ? '' : 'Switch on “Sell tickets online” for an upcoming event (Events → Edit) to record sales';
   $('salesBar').innerHTML = ev.tickets_enabled
     ? `🟢 Online sales are <b>on</b> at <b>${money(ev.ticket_price_cents)}</b> per ticket. The public page is <a href="../tickets.html" target="_blank" rel="noopener" style="color:var(--orange)">pathfindermusiclessons.com.au/tickets</a>. Change the price or switch sales off under <a href="events.html?event=${ev.id}" style="color:var(--orange)">Events → Edit</a>.`
     : `⚪ Online sales are <b>off</b> for this event. Switch them on under <a href="events.html?event=${ev.id}" style="color:var(--orange)">Events → Edit → Sell tickets online</a>.`;
@@ -371,12 +419,13 @@ function renderStats() {
   const paid = orders.filter(o => o.status === 'paid');
   const sold = paid.reduce((n, o) => n + o.quantity, 0);
   const revenue = paid.reduce((n, o) => n + o.total_cents, 0);
+  const cashRev = paid.filter(o => o.payment_method === 'cash').reduce((n, o) => n + o.total_cents, 0);
   const admitted = tickets.filter(t => t.status === 'used').length;
   const attention = orders.filter(needsAttention).length;
   const card = (icon, label, value, sub) => `<div class="stat-card"><div class="stat-card-top"><span class="stat-label">${label}</span><span class="stat-icon">${icon}</span></div><div class="stat-value">${value}</div><div class="stat-sub">${sub}</div></div>`;
   $('stats').innerHTML =
     card('🎟️', 'Tickets sold', sold, `${paid.length} order${paid.length === 1 ? '' : 's'}`) +
-    card('💵', 'Takings', money(revenue), 'paid orders, before any card fees') +
+    card('💵', 'Takings', money(revenue), cashRev ? `${money(cashRev)} cash · ${money(revenue - cashRev)} online` : 'paid orders, before any card fees') +
     card('🚪', 'Admitted', `${admitted}<span style="font-size:1rem;font-weight:600;color:var(--mid-grey)"> / ${sold}</span>`, sold ? `${sold - admitted} still to arrive` : '—') +
     card('⚠️', 'Needs attention', attention, attention ? 'unconfirmed, failed or not emailed' : 'all good');
 }
@@ -411,7 +460,7 @@ function renderOrders() {
       <td>${esc(o.performer_name)}</td>
       <td class="t-num">${o.quantity}</td>
       <td class="t-num">${money(o.total_cents)}</td>
-      <td><span class="tpill ${o.status}">${STATUS[o.status]}</span>${o.status === 'paid' && !o.emailed_at ? ' <span class="tpill unsent">not emailed</span>' : ''}</td>
+      <td><span class="tpill ${o.status}">${STATUS[o.status]}</span>${o.payment_method === 'cash' ? ' <span class="tpill cash">Cash</span>' : ''}${o.status === 'paid' && !o.emailed_at ? ' <span class="tpill unsent">not emailed</span>' : ''}</td>
       <td class="t-hide-sm"><div>${when(o.paid_at ?? o.created_at)}</div></td>
       <td class="t-hide-sm">${o.status === 'paid' ? `${used} / ${o.quantity}` : '—'}</td>
     </tr>`;
@@ -456,6 +505,7 @@ function renderDetail() {
       <dt>Purchaser</dt><dd>${esc(o.purchaser_name)}<div class="t-sub"><a href="mailto:${esc(o.purchaser_email)}" style="color:inherit">${esc(o.purchaser_email)}</a></div></dd>
       <dt>Performer</dt><dd><b>${esc(o.performer_name)}</b></dd>
       <dt>Tickets</dt><dd>${o.quantity} × ${money(o.unit_price_cents)} = <b>${money(o.total_cents)}</b></dd>
+      <dt>Payment</dt><dd>${o.payment_method === 'cash' ? '<span class="tpill cash">Cash at reception</span>' : 'Card, online (eWAY)'}</dd>
       <dt>Started</dt><dd>${when(o.created_at)}</dd>
       ${o.paid_at ? `<dt>Paid</dt><dd>${when(o.paid_at)}</dd>` : ''}
       ${o.eway_transaction_id ? `<dt>eWAY transaction</dt><dd class="t-no">${esc(o.eway_transaction_id)}</dd>` : ''}
@@ -469,8 +519,9 @@ function renderDetail() {
   const b = [];
   if (o.status === 'paid') {
     b.push(`<button class="btn btn-primary btn-sm" onclick="openResend('${o.id}')">✉️ ${o.emailed_at ? 'Email again' : 'Email tickets'}…</button>`);
+    b.push(`<button class="btn btn-secondary btn-sm" id="prtBtn" onclick="printTickets('${o.id}', this)">🖨️ Print tickets</button>`);
     b.push(`<button class="btn btn-danger btn-sm" onclick="openRefund('${o.id}')">Mark refunded…</button>`);
-  } else if (o.status !== 'refunded') {
+  } else if (o.status !== 'refunded' && o.payment_method !== 'cash') {
     b.push(`<button class="btn btn-primary btn-sm" id="chkBtn" onclick="checkPayment('${o.id}')">🔄 Check payment with eWAY</button>`);
   }
   b.push(`<button class="btn btn-secondary btn-sm" onclick="closeModal('detModal')">Close</button>`);
@@ -523,7 +574,14 @@ async function doResend() {
   btn.disabled = false; btn.textContent = 'Send';
 }
 
-function openRefund(id) { refundId = id; $('fnNote').value = ''; openModal('refundModal'); }
+function openRefund(id) {
+  refundId = id; $('fnNote').value = '';
+  const o = orders.find(x => x.id === id);
+  $('refundWarn').innerHTML = o?.payment_method === 'cash'
+    ? `<b>Hand the cash back to the buyer first.</b> This button does not move any money — it only cancels the tickets in the Portal so they can't be used at the door. It can't be undone.`
+    : `<b>Refund the money in MYeWAY first.</b> This button does not move any money — it only cancels the tickets in the Portal so they can't be used at the door. It can't be undone.`;
+  openModal('refundModal');
+}
 async function doRefund() {
   const btn = $('fnGo'); btn.disabled = true;
   try {
@@ -533,6 +591,98 @@ async function doRefund() {
     await load();
   } catch (e) { showToast(e.message, 'error'); }
   btn.disabled = false;
+}
+
+// ============================================================
+// CASH SALE AT RECEPTION
+// ============================================================
+let saleBusy = false, lastSale = null;
+
+function openSale() {
+  if (!ev || $('cashBtn').disabled) return;
+  ['sName', 'sEmail', 'sPerf'].forEach(id => { $(id).value = ''; });
+  $('sQty').value = 1; $('sGot').checked = false;
+  $('sErr').classList.add('hidden');
+  // performers already on this event's orders, so spellings stay consistent
+  const names = [...new Set(orders.filter(o => o.status === 'paid').map(o => o.performer_name))].sort((a, b) => a.localeCompare(b));
+  $('sPerfList').innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
+  $('saleTitle').textContent = 'Record a cash sale';
+  $('saleForm').classList.remove('hidden'); $('saleDone').classList.add('hidden');
+  saleUpdate();
+  openModal('saleModal');
+  setTimeout(() => $('sName').focus(), 50);
+}
+
+function saleQty() { const n = Number($('sQty').value); return Number.isInteger(n) && n >= 1 && n <= 20 ? n : 0; }
+
+function saleUpdate() {
+  const n = saleQty(), total = n * ev.ticket_price_cents;
+  $('sSum').innerHTML = n
+    ? `${n} ticket${n === 1 ? '' : 's'} × ${money(ev.ticket_price_cents)} = <b>${money(total)}</b> — collect this in cash`
+    : 'Enter a number of tickets from 1 to 20.';
+  $('sGotLbl').innerHTML = n ? `I have received <b>${money(total)}</b> in cash` : 'I have received the cash';
+  const ok = n && $('sName').value.trim() && validEmail($('sEmail').value) && $('sPerf').value.trim() && $('sGot').checked;
+  $('saleFoot').innerHTML = `<button class="btn btn-secondary" onclick="closeModal('saleModal')">Cancel</button>
+    <button class="btn btn-primary" id="sGo" onclick="doSale()" ${ok && !saleBusy ? '' : 'disabled'}>Issue tickets</button>`;
+}
+
+async function doSale() {
+  if (saleBusy) return;                       // a second click while the first is running
+  const err = m => { $('sErr').textContent = m; $('sErr').classList.remove('hidden'); };
+  $('sErr').classList.add('hidden');
+  const n = saleQty();
+  if (!n || !$('sName').value.trim() || !validEmail($('sEmail').value) || !$('sPerf').value.trim() || !$('sGot').checked) return;
+  saleBusy = true;
+  $('sGo').disabled = true; $('sGo').textContent = 'Issuing tickets…';
+  try {
+    const j = await callAdmin({
+      action: 'cashSale', eventId: ev.id,
+      name: $('sName').value.trim(), email: $('sEmail').value.trim(),
+      performer: $('sPerf').value.trim(), quantity: n,
+    });
+    lastSale = j;
+    showSaleDone(j);
+    await load();
+  } catch (e) { err(e.message); }
+  saleBusy = false;
+  if (!lastSale || $('saleDone').classList.contains('hidden')) saleUpdate();
+}
+
+function showSaleDone(j) {
+  $('saleTitle').textContent = 'Tickets issued';
+  $('saleForm').classList.add('hidden');
+  $('saleDone').classList.remove('hidden');
+  $('saleDone').innerHTML = `<div class="sale-done">
+      <div class="big">✔ ${j.quantity} ticket${j.quantity === 1 ? '' : 's'} issued — ${money(j.totalCents)} cash</div>
+      <div>Order <span class="t-no">${esc(j.orderNo)}</span></div>
+      <div class="t-sub" style="margin-top:.5rem">${j.emailed
+        ? `Emailed to <b>${esc(j.to)}</b>.`
+        : `<span class="tpill unsent">not emailed</span> ${esc(j.emailError || '')}<br>The Portal will keep retrying; you can also print the tickets now.`}</div>
+    </div>`;
+  $('saleFoot').innerHTML = `<button class="btn btn-secondary" onclick="closeModal('saleModal')">Close</button>
+    <button class="btn btn-secondary" onclick="openSale()">Record another sale</button>
+    <button class="btn btn-primary" onclick="printTickets('${j.orderId}', this)">🖨️ Print tickets</button>`;
+}
+
+// Open the order's tickets (PDF) in a new tab, ready to print. The tab is
+// opened straight away on the click (pop-up blockers allow that) and
+// pointed at the PDF once the server has built it.
+async function printTickets(orderId, btn) {
+  const w = window.open('', '_blank');
+  const label = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Preparing…'; }
+  try {
+    const j = await callAdmin({ action: 'pdf', orderId });
+    const bin = atob(j.pdf), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    if (w) w.location.href = url;
+    else { const a = document.createElement('a'); a.href = url; a.download = j.filename; document.body.appendChild(a); a.click(); a.remove(); }
+  } catch (e) {
+    if (w) w.close();
+    showToast(e.message, 'error');
+  }
+  if (btn) { btn.disabled = false; btn.textContent = label; }
 }
 
 // ============================================================
@@ -653,10 +803,10 @@ function exportCsv() {
     if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;        // stop spreadsheets running formulas
     return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   };
-  const head = ['Order', 'Status', 'Started', 'Paid', 'Purchaser', 'Email', 'Performer', 'Tickets', 'Total', 'Admitted', 'Ticket numbers'];
+  const head = ['Order', 'Status', 'Payment', 'Started', 'Paid', 'Purchaser', 'Email', 'Performer', 'Tickets', 'Total', 'Admitted', 'Ticket numbers'];
   const rows = orders.map(o => {
     const ts = ticketsOf(o.id);
-    return [o.order_no, STATUS[o.status], when(o.created_at), when(o.paid_at), o.purchaser_name, o.purchaser_email, o.performer_name,
+    return [o.order_no, STATUS[o.status], o.payment_method === 'cash' ? 'Cash' : 'Online (eWAY)', when(o.created_at), when(o.paid_at), o.purchaser_name, o.purchaser_email, o.performer_name,
             o.quantity, (o.total_cents / 100).toFixed(2), ts.filter(t => t.status === 'used').length, ts.map(t => t.ticket_no).join(' ')];
   });
   const csv = [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
