@@ -43,49 +43,6 @@
     .bucket-value { font-size: 1.7rem; font-weight: 800; line-height: 1; color: var(--charcoal); }
     .bucket-value.urgent { color: #dc2626; }
 
-    /* Search + pager (Oct 2026) */
-    .task-search-wrap { position: relative; flex: 1 1 260px; max-width: 360px; }
-    .task-search-wrap input {
-      width: 100%; padding: 0.48rem 2rem 0.48rem 2.1rem;
-      border: 1px solid var(--border); border-radius: var(--r-sm);
-      font-size: 0.82rem; font-family: 'Inter', sans-serif;
-      background: var(--white); color: var(--charcoal);
-    }
-    .task-search-wrap input:focus { outline: none; border-color: var(--orange); }
-    .task-search-icon {
-      position: absolute; left: 0.65rem; top: 50%; transform: translateY(-50%);
-      color: var(--mid-grey); font-size: 0.85rem; pointer-events: none;
-    }
-    .task-search-clear {
-      position: absolute; right: 0.35rem; top: 50%; transform: translateY(-50%);
-      border: none; background: none; cursor: pointer; color: var(--mid-grey);
-      font-size: 1.05rem; line-height: 1; padding: 0.2rem 0.4rem;
-    }
-    .task-search-clear:hover { color: var(--charcoal); }
-    .search-hint {
-      font-size: 0.8rem; color: var(--dark-grey); background: var(--off-white);
-      border: 1px solid var(--border); border-radius: var(--r-sm);
-      padding: 0.5rem 0.8rem; margin: -0.5rem 0 1rem;
-    }
-    .search-hint a { color: var(--orange); cursor: pointer; text-decoration: underline; }
-    .task-pager {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 0.75rem; flex-wrap: wrap; padding: 0.75rem 1rem;
-      border-top: 1px solid var(--border);
-    }
-    .task-pager-info { font-size: 0.8rem; color: var(--dark-grey); }
-    .task-pager-btns { display: flex; align-items: center; gap: 0.3rem; flex-wrap: wrap; }
-    .pg-btn {
-      min-width: 2rem; padding: 0.35rem 0.6rem; font-size: 0.8rem;
-      font-family: 'Inter', sans-serif; cursor: pointer;
-      border: 1px solid var(--border); border-radius: var(--r-sm);
-      background: var(--white); color: var(--charcoal);
-    }
-    .pg-btn:hover:not(:disabled) { background: var(--off-white); }
-    .pg-btn.active { background: var(--orange); border-color: var(--orange); color: #fff; font-weight: 600; cursor: default; }
-    .pg-btn:disabled { opacity: 0.4; cursor: default; }
-    .pg-gap { color: var(--mid-grey); padding: 0 0.15rem; font-size: 0.8rem; }
-
     /* Task rows */
     .task-row {
       display: grid; grid-template-columns: 26px 1fr auto;
@@ -233,18 +190,10 @@
 
     <!-- Filters -->
     <div class="filters-bar" id="filterBar">
-      <div class="task-search-wrap">
-        <span class="task-search-icon">🔍</span>
-        <input type="text" id="taskSearch" autocomplete="off"
-               placeholder="Search tasks — student, parent, phone, email…"
-               oninput="onTaskSearchInput()">
-        <button type="button" class="task-search-clear hidden" id="taskSearchClear"
-                title="Clear search" onclick="clearTaskSearch()">×</button>
-      </div>
-      <select class="filter-select" id="filterStudio" onchange="onStudioFilterChange()">
+      <select class="filter-select" id="filterStudio" onchange="render()">
         <option value="">All studios</option>
       </select>
-      <select class="filter-select" id="filterAssignee" onchange="renderFromStart()">
+      <select class="filter-select" id="filterAssignee" onchange="render()">
         <option value="">Anyone</option>
         <option value="__me">Assigned to me</option>
         <option value="__none">Unassigned</option>
@@ -256,11 +205,9 @@
       </select>
     </div>
 
-    <div class="search-hint hidden" id="searchHint"></div>
-
     <div class="card"><div id="taskList">
       <div class="loading"><div class="spinner"></div> Loading tasks…</div>
-    </div><div id="taskPager"></div></div>
+    </div></div>
   </main>
 </div>
 
@@ -272,49 +219,9 @@
       <button class="modal-close" onclick="closeOutcome()">✕</button>
     </div>
     <div class="modal-body">
-      <div id="ocChoices">
-        <p class="text-sm" style="line-height:1.7;margin-bottom:1rem;" id="ocPrompt"></p>
-        <div style="display:flex;flex-direction:column;gap:0.5rem;" id="ocButtons"></div>
-        <div class="form-hint" style="margin-top:0.85rem;" id="ocHint"></div>
-      </div>
-
-      <!-- Shown only after "Add to waiting list" is picked -->
-      <div class="hidden" id="ocWaitlistForm">
-        <p class="text-sm" style="line-height:1.6;margin-bottom:0.85rem;">
-          Capture what's driving the wait, if you already know it — all optional,
-          and you can fill this in later from the task itself.
-        </p>
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">Preferred teacher</label>
-            <select class="form-select" id="wlTeacher"></select>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Preferred day</label>
-            <select class="form-select" id="wlDay">
-              <option value="">Any day</option>
-              <option value="0">Sunday</option><option value="1">Monday</option>
-              <option value="2">Tuesday</option><option value="3">Wednesday</option>
-              <option value="4">Thursday</option><option value="5">Friday</option>
-              <option value="6">Saturday</option>
-            </select>
-          </div>
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">From</label>
-            <input class="form-input" type="time" id="wlFrom">
-          </div>
-          <div class="form-group">
-            <label class="form-label">To</label>
-            <input class="form-input" type="time" id="wlTo">
-          </div>
-        </div>
-        <div class="flex gap-1" style="margin-top:0.5rem;">
-          <button class="btn btn-ghost btn-sm" onclick="backToOutcomeChoices()">← Back</button>
-          <button class="btn btn-primary btn-sm" onclick="confirmWaitlist()">Add to waiting list</button>
-        </div>
-      </div>
+      <p class="text-sm" style="line-height:1.7;margin-bottom:1rem;" id="ocPrompt"></p>
+      <div style="display:flex;flex-direction:column;gap:0.5rem;" id="ocButtons"></div>
+      <div class="form-hint" style="margin-top:0.85rem;" id="ocHint"></div>
     </div>
   </div>
 </div>
@@ -373,42 +280,6 @@
         <div class="form-group">
           <label class="form-label">Due date</label>
           <input class="form-input" type="date" id="tmDue">
-        </div>
-      </div>
-
-      <!-- Only meaningful when Kind = Waiting list -->
-      <div class="hidden" id="tmWaitlistFields"
-           style="background:var(--off-white);border-left:3px solid var(--orange);
-                  border-radius:0 var(--r-sm) var(--r-sm) 0;padding:0.7rem 0.85rem;margin-bottom:0.85rem;">
-        <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.07em;
-                    color:var(--mid-grey);font-weight:600;margin-bottom:0.5rem;">
-          Waiting list details<span id="tmWaitingSince" style="text-transform:none;letter-spacing:normal;font-weight:400;"></span>
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">Preferred teacher</label>
-            <select class="form-select" id="tmWlTeacher"></select>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Preferred day</label>
-            <select class="form-select" id="tmWlDay">
-              <option value="">Any day</option>
-              <option value="0">Sunday</option><option value="1">Monday</option>
-              <option value="2">Tuesday</option><option value="3">Wednesday</option>
-              <option value="4">Thursday</option><option value="5">Friday</option>
-              <option value="6">Saturday</option>
-            </select>
-          </div>
-        </div>
-        <div class="form-row" style="margin-bottom:0;">
-          <div class="form-group" style="margin-bottom:0;">
-            <label class="form-label">From</label>
-            <input class="form-input" type="time" id="tmWlFrom">
-          </div>
-          <div class="form-group" style="margin-bottom:0;">
-            <label class="form-label">To</label>
-            <input class="form-input" type="time" id="tmWlTo">
-          </div>
         </div>
       </div>
 
@@ -516,12 +387,6 @@
       </div>
 
       <div class="form-group">
-        <label class="form-label">Description <span class="text-muted" style="font-weight:400;">(optional)</span></label>
-        <textarea class="form-textarea" id="rtDescription" rows="3" maxlength="1000"
-                  placeholder="Briefly describe what needs doing. This is added to the log of every task this rule creates."></textarea>
-      </div>
-
-      <div class="form-group">
         <label class="form-label">Repeats</label>
         <select class="form-select" id="rtType" onchange="onRecurrenceTypeChange()">
           <option value="daily">Every day</option>
@@ -618,7 +483,6 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/supabase-client.js"></script>
 <script src="js/processes.js"></script>
-<script src="js/person-match.js"></script>
 <script>
 let me          = null;
 let isTeacher   = false;
@@ -660,12 +524,6 @@ let rtSelectedSubjects     = new Set();  // subject ids checked in the rule edit
     initRecurringFormOptions();
   } else {
     document.getElementById('filterBar').classList.add('hidden');
-    // Studio names, so the task shows which studio it belongs to. Best
-    // effort: if a teacher can't read the list the Studio box just says so.
-    try {
-      const r = await db.from('studios').select('id,name').eq('status','active');
-      studios = r.data ?? [];
-    } catch (_) { studios = []; }
   }
   syncTaskDatePicker();
   await loadTasks();
@@ -699,19 +557,12 @@ function renderSidebar() {
     person:  '<circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/>',
     cal:     '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
     mail:    '<path d="M4 4h16v16H4z"/><polyline points="4 6 12 13 20 6"/>',
-    clipboard: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 14l2 2 4-4"/>',
     check:   '<polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
     task:    '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
     inbox:   '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
     home:    '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
     shield:  '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
     book:    '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
-    list:    '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
-    help:    '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
-    ticket:  '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2M13 17v2M13 11v2"/>',
-    award:   '<circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/>',
-    star:    '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
-    gift:  '<polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>',
   };
 
   let html = '';
@@ -719,40 +570,27 @@ function renderSidebar() {
     html = `<div class="sidebar-section">Main</div>
       ${item('dashboard-teacher.html','My Schedule',ICONS.cal)}
       ${item('my-students.html','My Students',ICONS.people)}
-      ${item('tasks.html','My Tasks',ICONS.task,true)}
-      ${item('events.html','Events',ICONS.star)}
-      <div class="sidebar-section">Manuals</div>
-      ${item('manuals/index.html','How-To Guide',ICONS.help)}`;
+      ${item('tasks.html','My Tasks',ICONS.task,true)}`;
   } else {
-    // Front desk = work in flight, so admins land here first. Teaching =
-    // the operation, Curriculum, then Reports.
-    html = `<div class="sidebar-section">Front desk</div>
-      ${item('tasks.html','Tasks',ICONS.task,true)}
-      ${item('enquiries.html','Enquiries',ICONS.inbox)}
-      ${item('notifications.html','Notifications',ICONS.mail)}
-      ${item('day-sheet.html','Day Sheet',ICONS.clipboard)}
-      ${item('events.html','Events',ICONS.star)}
-      ${item('vouchers.html','Vouchers',ICONS.gift)}
-      <div class="sidebar-section">Teaching</div>
+    // Teaching = the operation. Front desk = work in flight.
+    html = `<div class="sidebar-section">Teaching</div>
+      ${item('dashboard-admin.html','Schedule',ICONS.grid)}
       ${item('lessons.html','Lessons',ICONS.cal)}
       ${item('students.html','Students',ICONS.people)}
       ${item('teachers.html','Teachers',ICONS.person)}
       <div class="sidebar-section">Curriculum</div>
       ${item('bok-artefacts.html','Artefact Library',ICONS.book)}
+      <div class="sidebar-section">Front desk</div>
+      ${item('enquiries.html','Enquiries',ICONS.inbox)}
+      ${item('tasks.html','Tasks',ICONS.task,true)}
+      ${item('notifications.html','Notifications',ICONS.mail)}
       <div class="sidebar-section">Reports</div>
-      ${item('attendance-report.html','Attendance',ICONS.check)}
-      ${item('grading-report.html','Grading',ICONS.award)}
-      ${item('credits.html','Credits',ICONS.ticket)}
-      ${item('distribution-lists.html','Distribution Lists',ICONS.list)}
-      ${item('portal-logins.html','Portal Logins','<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/>')}`;
+      ${item('attendance-report.html','Attendance',ICONS.check)}`;
     if (me.role === 'superuser') {
       html += `<div class="sidebar-section">Super User</div>
         ${item('studios.html','Studios',ICONS.home)}
-        ${item('admins.html','Admins',ICONS.shield)}
-        ${item('teacher-billability.html','Teachers billability','<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>')}`;
+        ${item('admins.html','Admins',ICONS.shield)}`;
     }
-    html += `<div class="sidebar-section">Manuals</div>
-      ${item('manuals/index.html','How-To Guide',ICONS.help)}`;
   }
   document.getElementById('sidebar').innerHTML = html;
 }
@@ -764,9 +602,9 @@ async function loadOptions() {
   const [stRes, adRes, studRes, teachRes] = await Promise.all([
     db.from('studios').select('id,name').eq('status','active').order('name'),
     db.from('admins').select('id,user_id,studio_ids'),
-    db.from('students').select('id,user_id,status,enquiry_notes,enquiry_date,email,first_name,last_name,parent_name,parent_email,parent_phone')
+    db.from('students').select('id,user_id,status,enquiry_notes,enquiry_date,email')
       .in('status',['active','trial','prospective','lapsed','inactive']),
-    db.from('teachers').select('id,user_id,studio_ids'),
+    db.from('teachers').select('id,user_id'),
   ]);
 
   studios = stRes.data ?? [];
@@ -787,7 +625,7 @@ async function loadOptions() {
   ].filter(Boolean);
 
   const { data: profs } = ids.length
-    ? await db.from('profiles').select('id,first_name,last_name,role,status,phone').in('id', ids)
+    ? await db.from('profiles').select('id,first_name,last_name,role,status').in('id', ids)
     : { data: [] };
   const pMap = {};
   (profs ?? []).forEach(p => { pMap[p.id] = p; });
@@ -810,18 +648,10 @@ async function loadOptions() {
     admins.unshift({ id: me.id, name: `${me.first_name} ${me.last_name}`.trim() });
   }
 
-  // A student's own name (students.first_name/last_name) is the source of
-  // truth — siblings sharing a login would otherwise all show whichever
-  // name is on the shared profiles row (phase 10, Oct 2026).
   studentOpts = (studRes.data ?? [])
     .map(s => ({
-      id: s.id,
-      name: `${s.first_name ?? ''} ${s.last_name ?? ''}`.trim() || nameOf(s.user_id),
-      status: s.status,
+      id: s.id, name: nameOf(s.user_id), status: s.status,
       enquiry_notes: s.enquiry_notes, enquiry_date: s.enquiry_date, email: s.email,
-      // Only used by the search box
-      parent_name: s.parent_name, parent_email: s.parent_email, parent_phone: s.parent_phone,
-      phone: pMap[s.user_id]?.phone ?? null,
     }))
     .filter(s => s.name).sort((a,b) => a.name.localeCompare(b.name));
 
@@ -830,7 +660,6 @@ async function loadOptions() {
       id:     t.id,
       name:   nameOf(t.user_id) || '(name unavailable)',
       status: pMap[t.user_id]?.status ?? null,
-      phone:  pMap[t.user_id]?.phone ?? null,   // search only
     }))
     .filter(t => t.status !== 'inactive')
     .sort((a,b) => a.name.localeCompare(b.name));
@@ -838,14 +667,6 @@ async function loadOptions() {
   if ((teachRes.data ?? []).length && !teacherOpts.length) {
     console.warn('[tasks] Teachers exist but none are selectable — check profile status');
   }
-
-  // Waiting-list "preferred teacher" pickers — same list in both the
-  // outcome modal's capture form and the task-detail edit fields.
-  const teacherPickerHtml =
-    `<option value="">Any teacher</option>` +
-    teacherOpts.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
-  document.getElementById('wlTeacher').innerHTML   = teacherPickerHtml;
-  document.getElementById('tmWlTeacher').innerHTML = teacherPickerHtml;
 
   const fs = document.getElementById('filterStudio');
   studios.forEach(s => { fs.innerHTML += `<option value="${s.id}">${s.name}</option>`; });
@@ -866,12 +687,9 @@ async function loadOptions() {
     `<option value="">Unassigned — studio queue</option>` +
     admins.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
 
-  // The closed dropdown shows only the selected option's text, not its
-  // group — so a student and a teacher with the same name (someone can
-  // be both) looked identical. Each option therefore carries its kind.
-  const optGroup = (label, items, prefix, kind) =>
+  const optGroup = (label, items, prefix) =>
     `<optgroup label="${label}">` + (items.length
-      ? items.map(x => `<option value="${prefix}:${x.id}">${x.name} (${kind})</option>`).join('')
+      ? items.map(x => `<option value="${prefix}:${x.id}">${x.name}</option>`).join('')
       : `<option value="" disabled>None available</option>`) + `</optgroup>`;
 
   const enrolled  = studentOpts.filter(s => ['active','trial','inactive'].includes(s.status));
@@ -879,9 +697,9 @@ async function loadOptions() {
 
   document.getElementById('tmSubject').innerHTML =
     `<option value="">Nothing in particular</option>` +
-    optGroup('Students', enrolled, 'student', 'student') +
-    (enquiries.length ? optGroup('Enquiries', enquiries, 'student', 'enquiry') : '') +
-    optGroup('Teachers', teacherOpts, 'teacher', 'teacher');
+    optGroup('Students', enrolled, 'student') +
+    (enquiries.length ? optGroup('Enquiries', enquiries, 'student') : '') +
+    optGroup('Teachers', teacherOpts, 'teacher');
 }
 
 // ============================================================
@@ -923,16 +741,10 @@ function bucketCounts() {
   const in7   = new Date(); in7.setDate(in7.getDate() + 7);
   const wk    = toISODate(in7);
 
-  // The tiles are meant to summarise whatever the studio filter has
-  // scoped the page to — otherwise picking a studio changes the list
-  // below but the totals above keep showing every studio combined.
-  const fStudio = document.getElementById('filterStudio')?.value ?? '';
-  const inScope = fStudio ? tasks.filter(t => t.studio_id === fStudio) : tasks;
-
   // Waitlist entries are open-ended and have no due date. Counting
   // them alongside day-to-day work would just inflate the numbers.
-  const open = inScope.filter(t => t.status === 'open' && t.kind !== 'waitlist');
-  const wait = inScope.filter(t => t.status === 'open' && t.kind === 'waitlist');
+  const open = tasks.filter(t => t.status === 'open' && t.kind !== 'waitlist');
+  const wait = tasks.filter(t => t.status === 'open' && t.kind === 'waitlist');
 
   return {
     overdue:    open.filter(t => t.due_date && t.due_date < today).length,
@@ -940,7 +752,7 @@ function bucketCounts() {
     unassigned: open.filter(t => !t.assigned_to).length,
     upcoming:   open.filter(t => t.due_date && t.due_date > today && t.due_date <= wk).length,
     waiting:    wait.length,
-    replied:    inScope.filter(t => t.status === 'open' && t.awaiting_admin).length,
+    replied:    tasks.filter(t => t.status === 'open' && t.awaiting_admin).length,
   };
 }
 
@@ -966,14 +778,6 @@ function renderBuckets() {
     </button>`).join('');
 }
 
-function onStudioFilterChange() {
-  // The bucket tiles read the studio filter live (see bucketCounts()),
-  // but only when they're recomputed — switching studios has to trigger
-  // that recompute explicitly, same as changing the status filter does.
-  renderBuckets();
-  renderFromStart();
-}
-
 function onStatusFilterChange() {
   // The date buckets only contain open tasks. Leaving one selected while
   // asking for Done would return nothing and look broken.
@@ -981,7 +785,7 @@ function onStatusFilterChange() {
     bucket = 'open';
     renderBuckets();
   }
-  renderFromStart();
+  render();
 }
 
 function setBucket(k) {
@@ -993,7 +797,7 @@ function setBucket(k) {
     if (sel && sel.value !== 'open') sel.value = 'open';
   }
   renderBuckets();
-  renderFromStart();
+  render();
 }
 
 // ============================================================
@@ -1012,7 +816,7 @@ function taskNavBack() {
   bucket = null;
   syncTaskDatePicker();
   renderBuckets();
-  renderFromStart();
+  render();
 }
 
 function taskNavForward() {
@@ -1020,7 +824,7 @@ function taskNavForward() {
   bucket = null;
   syncTaskDatePicker();
   renderBuckets();
-  renderFromStart();
+  render();
 }
 
 function taskGoToday() {
@@ -1028,7 +832,7 @@ function taskGoToday() {
   bucket = null;
   syncTaskDatePicker();
   renderBuckets();
-  renderFromStart();
+  render();
 }
 
 function taskJumpToDate(value) {
@@ -1036,122 +840,7 @@ function taskJumpToDate(value) {
   selectedDate = parseLocalDate(value);
   bucket = null;
   renderBuckets();
-  renderFromStart();
-}
-
-// ============================================================
-// SEARCH + PAGING (Oct 2026)
-// The list outgrew one long scroll once a few months of closed tasks
-// piled up, so it is shown TASKS_PER_PAGE at a time, and a search box
-// finds the tasks about a given family.
-// ============================================================
-const TASKS_PER_PAGE = 25;
-let currentPage = 1;
-
-// Back to page 1 — for anything that changes WHICH tasks are listed.
-// (Closing/reopening a task re-renders in place and keeps the page.)
-function renderFromStart() { currentPage = 1; render(); }
-
-function goToTaskPage(n) {
-  currentPage = n;
   render();
-  // The pager is under the list; bring the top of the list back into view
-  document.getElementById('buckets')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-}
-
-let searchTimer = null;
-function onTaskSearchInput() {
-  const v = document.getElementById('taskSearch').value;
-  document.getElementById('taskSearchClear').classList.toggle('hidden', !v);
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(renderFromStart, 150);
-}
-function clearTaskSearch() {
-  const el = document.getElementById('taskSearch');
-  el.value = '';
-  document.getElementById('taskSearchClear').classList.add('hidden');
-  clearTimeout(searchTimer);
-  renderFromStart();
-  el.focus();
-}
-function searchIncludeClosed() {
-  document.getElementById('filterStatus').value = 'all';
-  onStatusFilterChange();
-}
-
-// Phone numbers are typed in every shape (spaces, dashes, +61). Compare
-// digits only, with a +61 / 61 prefix folded to the leading 0.
-function normPhoneDigits(str) {
-  let d = String(str ?? '').replace(/\D/g, '');
-  if (d.startsWith('61') && d.length >= 10) d = '0' + d.slice(2);
-  return d;
-}
-
-// Everything a person might remember a task by: its title, and who it is
-// about — the student's own and their parent's name, email and phone.
-function taskSearchText(t) {
-  const out = [t.title, t.subjectName];
-  let phones = [];
-  if (t.subject_type === 'student') {
-    const s = studentOpts.find(x => x.id === t.subject_id);
-    if (s) {
-      out.push(s.email, s.parent_name, s.parent_email, s.enquiry_notes);
-      phones = [s.phone, s.parent_phone];
-    }
-  } else if (t.subject_type === 'teacher') {
-    const x = teacherOpts.find(y => y.id === t.subject_id);
-    if (x) phones = [x.phone];
-  }
-  return {
-    text: out.filter(Boolean).join(' ').toLowerCase(),
-    phones: phones.map(normPhoneDigits).filter(Boolean),
-  };
-}
-
-// All words must match (so "sarah smith" or "smith guitar" both work).
-// A word of 4+ digits is also tried as a phone number.
-function taskMatchesSearch(t, tokens) {
-  const { text, phones } = taskSearchText(t);
-  return tokens.every(tok => {
-    if (text.includes(tok)) return true;
-    // Only a word that is all digits (and + - ( )) is tried as a phone number
-    if (!/^[\d+()\-]+$/.test(tok)) return false;
-    const dg = normPhoneDigits(tok);
-    return dg.length >= 4 && phones.some(p => p.includes(dg));
-  });
-}
-
-// 1 … 4 5 [6] 7 8 … 20
-function pageNumbers(cur, total) {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-  const set = new Set([1, total, cur, cur - 1, cur + 1]);
-  if (cur <= 3) { set.add(2); set.add(3); set.add(4); }
-  if (cur >= total - 2) { set.add(total - 1); set.add(total - 2); set.add(total - 3); }
-  const nums = [...set].filter(n => n >= 1 && n <= total).sort((a, b) => a - b);
-  const out = [];
-  nums.forEach((n, i) => { if (i && n - nums[i - 1] > 1) out.push('…'); out.push(n); });
-  return out;
-}
-
-function renderPager(total) {
-  const el = document.getElementById('taskPager');
-  if (!el) return;
-  if (total <= TASKS_PER_PAGE) { el.innerHTML = ''; return; }
-  const pages = Math.ceil(total / TASKS_PER_PAGE);
-  const from = (currentPage - 1) * TASKS_PER_PAGE + 1;
-  const to   = Math.min(total, currentPage * TASKS_PER_PAGE);
-  const nums = pageNumbers(currentPage, pages).map(n =>
-    n === '…' ? `<span class="pg-gap">…</span>`
-    : `<button class="pg-btn ${n === currentPage ? 'active' : ''}" ${n === currentPage ? 'disabled' : ''}
-         onclick="goToTaskPage(${n})">${n}</button>`).join('');
-  el.innerHTML = `<div class="task-pager">
-    <div class="task-pager-info">Showing ${from}–${to} of ${total}</div>
-    <div class="task-pager-btns">
-      <button class="pg-btn" ${currentPage <= 1 ? 'disabled' : ''} onclick="goToTaskPage(${currentPage - 1})">‹ Back</button>
-      ${nums}
-      <button class="pg-btn" ${currentPage >= pages ? 'disabled' : ''} onclick="goToTaskPage(${currentPage + 1})">Next ›</button>
-    </div>
-  </div>`;
 }
 
 // ============================================================
@@ -1168,21 +857,12 @@ function render() {
 
   let list = tasks.slice();
 
-  // A phone number typed with spaces ("0412 345 678") is one search word
-  const searchTokens = (document.getElementById('taskSearch')?.value ?? '')
-    .toLowerCase().trim().replace(/(\d)\s+(?=\d)/g, '$1').split(/\s+/).filter(Boolean);
-  const searching = searchTokens.length > 0;
 
   // Bucket. Every view except "Waiting list" excludes waitlist
   // entries, so open-ended items don't clutter the day's work.
   const notWait = t => t.kind !== 'waitlist';
   const selectedStr = toISODate(selectedDate);
-  if (searching) {
-    // A search looks across all dates: the day/bucket view only decides
-    // what is shown when nobody is searching. The Open / Done / Everything
-    // choice still applies (see the hint under the filters).
-  }
-  else if (bucket === null) {
+  if (bucket === null) {
     // The landing view: overdue is always against the real today, not
     // wherever the date-nav is pointed — an overdue task doesn't stop
     // being overdue because you're browsing next Friday.
@@ -1210,49 +890,15 @@ function render() {
   else if (fAssignee === '__none') list = list.filter(t => !t.assigned_to);
   else if (fAssignee)              list = list.filter(t => t.assigned_to === fAssignee);
 
-  if (searching) list = list.filter(t => taskMatchesSearch(t, searchTokens));
-
-  // Looking back through finished work: newest first, not oldest due date
-  if (fStatus === 'done') {
-    const when = t => t.completed_at || t.due_date || '';
-    list.sort((a, b) => when(b).localeCompare(when(a)));
-  }
-
-  // Say what a search is (and isn't) covering
-  const hint = document.getElementById('searchHint');
-  if (hint) {
-    if (searching) {
-      const closedElsewhere = fStatus === 'open'
-        ? tasks.filter(t => t.status !== 'open' && (!fStudio || t.studio_id === fStudio) &&
-            taskMatchesSearch(t, searchTokens)).length
-        : 0;
-      hint.innerHTML = 'Searching ' + (fStatus === 'open' ? 'open tasks' : fStatus === 'done' ? 'done &amp; cancelled tasks' : 'all tasks') +
-        ' on every date' + (fStudio ? ' in the selected studio' : '') + '.' +
-        (closedElsewhere ? ` <a onclick="searchIncludeClosed()">Include ${closedElsewhere} done &amp; cancelled</a>` : '');
-      hint.classList.remove('hidden');
-    } else {
-      hint.classList.add('hidden');
-    }
-  }
-
-  const dateNote = searching ? ' · matching your search'
-    : bucket === null
+  const dateNote = bucket === null
     ? ` · showing overdue + ${selectedStr === today ? 'today' : formatShortDate(selectedDate)}`
     : '';
-  // Same studio scope as the list below and the bucket tiles above —
-  // otherwise this "N open" count is the one number on the page that
-  // still silently means "every studio" while everything else means
-  // "the selected studio".
-  const openInScope = fStudio
-    ? tasks.filter(t => t.status === 'open' && t.studio_id === fStudio)
-    : tasks.filter(t => t.status === 'open');
   document.getElementById('pageSub').textContent =
-    `${openInScope.length} open · ${list.length} ${searching ? 'found' : 'shown'}${dateNote}`;
+    `${tasks.filter(t=>t.status==='open').length} open · ${list.length} shown${dateNote}`;
 
   const el = document.getElementById('taskList');
   if (!list.length) {
     const emptyMsg = isTeacher ? 'No tasks for you right now.'
-      : searching ? 'No tasks match your search.'
       : bucket === null ? `Nothing overdue, and nothing due ${selectedStr === today ? 'today' : `on ${formatShortDate(selectedDate)}`}.`
       : 'Nothing matches this view.';
     el.innerHTML = `<div class="empty-state">
@@ -1260,36 +906,11 @@ function render() {
       <h3>Nothing here</h3>
       <p>${emptyMsg}</p>
     </div>`;
-    renderPager(0);
     return;
   }
 
-  // Page the list. Clamp, because closing tasks can shrink it under us.
-  const pageCount = Math.ceil(list.length / TASKS_PER_PAGE);
-  if (currentPage > pageCount) currentPage = pageCount;
-  if (currentPage < 1) currentPage = 1;
-  const total = list.length;
-  list = list.slice((currentPage - 1) * TASKS_PER_PAGE, currentPage * TASKS_PER_PAGE);
-
-  const studioName  = id => studios.find(s => s.id === id)?.name;
-  const adminName   = id => admins.find(a => a.id === id)?.name;
-  const teacherName = id => teacherOpts.find(x => x.id === id)?.name;
-
-  // "Check one by one" (today's manual process) means this summary has
-  // to carry enough to judge a match at a glance — no reason to open
-  // the task just to see who/when it's waiting for.
-  const waitlistSummary = t => {
-    const bits2 = [];
-    if (t.waitlist_teacher_id) bits2.push(teacherName(t.waitlist_teacher_id) ?? 'a teacher');
-    if (t.waitlist_day_of_week != null) bits2.push(WEEKDAY_NAMES[t.waitlist_day_of_week]);
-    if (t.waitlist_time_from || t.waitlist_time_to) {
-      bits2.push([
-        t.waitlist_time_from ? formatTime(t.waitlist_time_from) : 'any time',
-        t.waitlist_time_to   ? formatTime(t.waitlist_time_to)   : '',
-      ].filter(Boolean).join(' – '));
-    }
-    return bits2.length ? bits2.join(', ') : 'no preference recorded yet';
-  };
+  const studioName = id => studios.find(s => s.id === id)?.name;
+  const adminName  = id => admins.find(a => a.id === id)?.name;
 
   el.innerHTML = list.map(t => {
     const isDone      = t.status === 'done';
@@ -1303,15 +924,7 @@ function render() {
     }
 
     const bits = [];
-    // Say what kind of person the task is about: the same name can be
-    // both a student and a teacher, and only the teacher's own record
-    // puts a task in that teacher's My Tasks.
-    if (t.subjectName) {
-      const kind = isTeacher || !t.subject_type ? ''
-        : t.subject_type === 'teacher' ? 'Teacher'
-        : (studentOpts.find(x => x.id === t.subject_id)?.status === 'prospective' ? 'Enquiry' : 'Student');
-      bits.push(`<span>${t.subjectName}${kind ? ` <span class="tag" style="margin-left:0.2rem;">${kind}</span>` : ''}</span>`);
-    }
+    if (t.subjectName) bits.push(`<span>${t.subjectName}</span>`);
     if (studioName(t.studio_id)) {
       bits.push(`<span class="tag">${studioName(t.studio_id)}</span>`);
     } else if (!t.assigned_to) {
@@ -1323,13 +936,7 @@ function render() {
         : `<span class="tag tag-unassigned">Unassigned</span>`);
     }
     if (dueTxt) bits.push(`<span class="${dueCls}">${dueTxt}</span>`);
-    if (done && t.completed_at) {
-      bits.push(`<span class="text-muted" style="font-size:0.78rem;">${isCancelled ? 'Cancelled' : 'Done'} ${formatShortDate(new Date(t.completed_at))}</span>`);
-    }
-    if (t.kind === 'waitlist') {
-      bits.push(`<span class="tag tag-wait">Waiting</span>`);
-      bits.push(`<span class="text-muted" style="font-size:0.78rem;">${escapeHtml(waitlistSummary(t))}</span>`);
-    }
+    if (t.kind === 'waitlist') bits.push(`<span class="tag tag-wait">Waiting</span>`);
     if (t.recurring_task_id) bits.push(`<span class="tag tag-wait">🔁 Recurring</span>`);
     if (t.awaiting_admin && !isTeacher) bits.push(`<span class="tag tag-replied">Teacher replied</span>`);
     if (t.subject_type === 'student') {
@@ -1354,7 +961,6 @@ function render() {
       </div>
     </div>`;
   }).join('');
-  renderPager(total);
 }
 
 function escapeHtml(s) {
@@ -1378,19 +984,13 @@ async function quickAddTask() {
   const studioId = document.getElementById('filterStudio').value
     || (myStudios.length === 1 ? myStudios[0] : null);
 
-  const { data, error } = await db.from('tasks').insert({
+  const { error } = await db.from('tasks').insert({
     title, studio_id: studioId, created_by: me.id, assigned_to: me.id,
-  }).select('id').single();
+  });
 
   if (error) { showToast('Could not add: ' + error.message, 'error'); input.value = title; return; }
-
+  showToast('Task added.', 'success');
   await loadTasks();
-  // Straight into the Task modal — it used to just land back in the
-  // list, so a quick-added task (due date, assignee, subject, kind, all
-  // still unset) had to be found again before any of that could be
-  // filled in. Reported 28 Sep 2026. openTaskModal() reads from `tasks`,
-  // so this has to come after loadTasks() has it in there.
-  await openTaskModal(data.id);
 }
 
 // ============================================================
@@ -1413,12 +1013,6 @@ async function openTaskModal(id) {
   document.getElementById('tmTitleInput').value  = t.title ?? '';
   document.getElementById('tmDue').value         = t.due_date ?? '';
   document.getElementById('tmKind').value       = t.kind ?? 'task';
-  document.getElementById('tmWlTeacher').value  = t.waitlist_teacher_id ?? '';
-  document.getElementById('tmWlDay').value      = t.waitlist_day_of_week ?? '';
-  document.getElementById('tmWlFrom').value     = (t.waitlist_time_from ?? '').slice(0, 5);
-  document.getElementById('tmWlTo').value       = (t.waitlist_time_to   ?? '').slice(0, 5);
-  document.getElementById('tmWaitingSince').textContent =
-    t.waitlisted_at ? ` · waiting since ${formatShortDate(new Date(t.waitlisted_at))}` : '';
   renderEnquiryContext(t);
   onKindChange();
 
@@ -1437,16 +1031,6 @@ async function openTaskModal(id) {
     }
     document.getElementById('tmStudio').value   = t.studio_id   ?? '';
     document.getElementById('tmAssignee').value = t.assigned_to ?? '';
-  } else {
-    // The admin pickers are never loaded for a teacher, so these three
-    // boxes used to open blank. Fill them with plain read-only text.
-    const one = (id, text) => {
-      document.getElementById(id).innerHTML = `<option value="">${escapeHtml(text)}</option>`;
-    };
-    const myName = `${me.first_name ?? ''} ${me.last_name ?? ''}`.trim();
-    one('tmSubject', t.subject_type ? (myName ? `You (${myName})` : 'You') : 'Nothing in particular');
-    one('tmStudio', t.studio_id ? (studios.find(x => x.id === t.studio_id)?.name ?? 'Your studio') : 'All studios');
-    one('tmAssignee', t.assigned_to ? 'Studio admin' : 'Studio admin team');
   }
 
   // Teachers get a read-only view of the details, plus a reply box
@@ -1514,20 +1098,98 @@ function renderEnquiryContext(t) {
   // Same check as the Enquiries page — an admin working from Tasks
   // should not have to go looking to find out we know this person
   const parts = String(s.name ?? '').split(' ');
-  const firstN = parts[0] ?? '', lastN = parts.slice(1).join(' ');
-  Promise.all([
-    findPossibleMatches({ id: s.id, email: s.email, first_name: firstN, last_name: lastN, phone: '' })
-      .catch(() => []),
-    // Flagged students (bad payers etc.) matching this enquirer, any studio
-    flagCheckContact({ email: s.email, first: firstN, last: lastN, exclude: s.id }),
-  ]).then(([m, f]) => {
+  findPossibleMatches({
+    id: s.id, email: s.email,
+    first_name: parts[0] ?? '', last_name: parts.slice(1).join(' '),
+    phone: '',
+  }).then(m => {
     const box2 = document.getElementById('tmMatches');
-    if (box2 && (m.length || f.length)) {
-      box2.innerHTML = `<div style="margin-top:0.5rem;">${flagBanner(f)}${matchBanner(m)}</div>`;
-    }
-  });
+    if (box2 && m.length) box2.innerHTML = `<div style="margin-top:0.5rem;">${matchBanner(m)}</div>`;
+  }).catch(() => {});
 }
 
+
+// Does this enquiry look like someone we already know? Returning people
+// send a fresh enquiry rather than reviving an old one, and it is often a
+// past student rather than a lapsed enquiry. Matching on email, phone or
+// exact name catches most of it — the admin judges the rest.
+async function findPossibleMatches(enq) {
+  const out    = new Map();
+  const digits = s => String(s ?? '').replace(/\D/g, '');
+  const myPhone = digits(enq.phone);
+
+  const add = (row, why) => {
+    if (!row || row.id === enq.id) return;
+    if (out.has(row.id)) { out.get(row.id).why.add(why); return; }
+    out.set(row.id, { ...row, why: new Set([why]) });
+  };
+
+  // Same email address
+  if (enq.email) {
+    const { data } = await db.from('students')
+      .select('id,user_id,status,studio_id,email')
+      .ilike('email', enq.email.trim());
+    for (const r of (data ?? [])) add(r, 'same email');
+  }
+
+  // Same name, or same phone number
+  const { data: profs } = await db.from('profiles')
+    .select('id,first_name,last_name,phone')
+    .ilike('first_name', (enq.first_name ?? '').trim())
+    .ilike('last_name',  (enq.last_name  ?? '').trim());
+
+  const { data: byPhone } = myPhone
+    ? await db.from('profiles').select('id,first_name,last_name,phone')
+    : { data: [] };
+
+  const candidateIds = [
+    ...(profs ?? []).map(p => p.id),
+    ...(byPhone ?? []).filter(p => digits(p.phone) && digits(p.phone) === myPhone).map(p => p.id),
+  ];
+
+  if (candidateIds.length) {
+    const { data } = await db.from('students')
+      .select('id,user_id,status,studio_id,email')
+      .in('user_id', [...new Set(candidateIds)]);
+    for (const r of (data ?? [])) {
+      const nameHit  = (profs   ?? []).some(p => p.id === r.user_id);
+      const phoneHit = (byPhone ?? []).some(p => p.id === r.user_id && digits(p.phone) === myPhone);
+      if (nameHit)  add(r, 'same name');
+      if (phoneHit) add(r, 'same phone');
+    }
+  }
+
+  const matches = [...out.values()];
+  if (!matches.length) return [];
+
+  // Names for display
+  const { data: mp } = await db.from('profiles')
+    .select('id,first_name,last_name')
+    .in('id', matches.map(m => m.user_id).filter(Boolean));
+  const nameOf = {};
+  (mp ?? []).forEach(p => { nameOf[p.id] = `${p.first_name ?? ''} ${p.last_name ?? ''}`.trim(); });
+
+  return matches.map(m => ({
+    ...m,
+    name: nameOf[m.user_id] ?? '(unnamed)',
+    why:  [...m.why].join(', '),
+  }));
+}
+
+function matchBanner(matches) {
+  if (!matches.length) return '';
+  const LABEL = {
+    active:'Currently enrolled', trial:'On a trial', inactive:'Past student',
+    lapsed:'Lapsed enquiry', prospective:'Another open enquiry',
+  };
+  return `<div style="background:#fef3c7;border:1px solid #fcd34d;border-radius:var(--r-sm);
+              padding:0.7rem 0.85rem;margin-bottom:1rem;font-size:0.82rem;color:#92400e;line-height:1.6;">
+      <strong>We may already know this person.</strong>
+      ${matches.map(m =>
+        `<div style="margin-top:0.3rem;">${m.name} — ${LABEL[m.status] ?? m.status}
+         <span style="opacity:0.75;">(${m.why})</span></div>`).join('')}
+    </div>`;
+}
 
 function closeTask() {
   const draft = document.getElementById('tmNoteText').value.trim();
@@ -1709,7 +1371,6 @@ function onKindChange() {
   due.placeholder = waiting ? 'Optional — set one to prompt a review' : '';
   document.getElementById('tmDoneBtn').textContent =
     openTask?.status === 'open' ? (waiting ? 'Slot found — close' : 'Mark done') : 'Reopen';
-  document.getElementById('tmWaitlistFields').classList.toggle('hidden', !waiting);
 }
 
 function snooze(days) {
@@ -1745,27 +1406,12 @@ async function saveTask() {
   const movedStudio = newStudio !== prevStudio;
   const movedOwner  = newAssignee !== prevAssignee;
 
-  const newKind = document.getElementById('tmKind').value;
-  const isWaitlist = newKind === 'waitlist';
-  // Starting the clock only the moment a task first becomes a waiting-list
-  // entry — editing one that already is one must not reset waitlisted_at,
-  // or the 3-month lapse would never catch up with an entry someone
-  // revisits occasionally to tweak the preferred time.
-  const becomingWaitlist = isWaitlist && openTask?.kind !== 'waitlist';
-
   // Fields that are always the caller's to change
   const { error } = await db.from('tasks').update({
     title,
-    kind:         newKind,
+    kind:         document.getElementById('tmKind').value,
     subject_type: sType, subject_id: sId,
     due_date:     document.getElementById('tmDue').value || null,
-    waitlist_teacher_id:  isWaitlist ? (document.getElementById('tmWlTeacher').value || null) : null,
-    waitlist_day_of_week: isWaitlist && document.getElementById('tmWlDay').value !== ''
-                             ? parseInt(document.getElementById('tmWlDay').value, 10) : null,
-    waitlist_time_from:  isWaitlist ? (document.getElementById('tmWlFrom').value || null) : null,
-    waitlist_time_to:    isWaitlist ? (document.getElementById('tmWlTo').value   || null) : null,
-    ...(becomingWaitlist ? { waitlisted_at: new Date().toISOString() } : {}),
-    ...(!isWaitlist ? { waitlisted_at: null } : {}),
   }).eq('id', id);
 
   if (error) {
@@ -1877,15 +1523,7 @@ async function setStatus(id, status) {
     if (s?.status === 'active' && isEndEnrolment) {
       if (confirm(`Start the end-enrolment checklist for ${s.name}?\n\nThis sends the farewell email.`)) {
         try {
-          // The farewell names the last lesson; the plan task's date is the
-          // suggested answer.
-          const sid = s.subject_id ?? t.subject_id;
-          const lastLessonDate = await askLastLessonDate(sid, s.name, t.due_date ?? null);
-          if (lastLessonDate === null) {
-            showToast('Not started — the task is still open.', 'warning');
-            return;
-          }
-          await startProcess(sid, 'end_enrolment', me.id, lastLessonDate ? { lastLessonDate } : {});
+          await startProcess(s.subject_id ?? t.subject_id, 'end_enrolment', me.id);
           sessionStorage.setItem('openProcessStudentId', t.subject_id);
           await closeTaskNow(id);
           window.location.href = 'students.html';
@@ -1895,14 +1533,6 @@ async function setStatus(id, status) {
           return;
         }
       }
-      // Declined — leave the task open rather than silently marking it
-      // done with no checklist ever started and no farewell email sent.
-      // Falling through to the generic completion below used to do
-      // exactly that: an admin testing this out clicked Cancel on the
-      // popup, the task just ticked as done, and nothing else happened
-      // (reported 30 Sep 2026).
-      showToast('Not started — the task is still open.', 'warning');
-      return;
     }
   }
 
@@ -1940,7 +1570,6 @@ function openOutcome(ctx) {
     document.getElementById('ocButtons').innerHTML = `
       <button class="btn btn-secondary" onclick="resolveEnquiry('trial')">Booked a trial lesson</button>
       <button class="btn btn-secondary" onclick="resolveEnquiry('active')">Enrolling in ongoing lessons</button>
-      <button class="btn btn-secondary" onclick="showWaitlistForm()">Ready, but no suitable slot — add to waiting list</button>
       <button class="btn btn-secondary" onclick="resolveEnquiry('lapsed')">Not proceeding</button>`;
     document.getElementById('ocHint').innerHTML =
       `Booking a trial or enrolling moves them out of Enquiries and into Students.<br><br>` +
@@ -1958,68 +1587,12 @@ function openOutcome(ctx) {
       `and log what they said — the task stays open.`;
   }
 
-  document.getElementById('ocChoices').classList.remove('hidden');
-  document.getElementById('ocWaitlistForm').classList.add('hidden');
   document.getElementById('outcomeModal').classList.remove('hidden');
 }
 
 function closeOutcome() {
   document.getElementById('outcomeModal').classList.add('hidden');
   pendingClose = null;
-}
-
-// ---- Fourth outcome: ready to enrol, nothing suitable open yet ----
-// Reuses the 'waitlist' task kind already built for a manually-created
-// entry (phase4a) — the task just stays open, with no due date, tagged
-// so it shows up in the Waiting list tile instead of the day-to-day
-// queue. The student's own status is deliberately left at 'prospective'
-// — they're still an undecided enquiry, just gated on availability
-// rather than a decision — so every existing rule keyed off
-// 'prospective' (kept out of Students, bulk notifications, the task
-// subject picker) keeps applying unchanged.
-function showWaitlistForm() {
-  document.getElementById('wlTeacher').value = '';
-  document.getElementById('wlDay').value     = '';
-  document.getElementById('wlFrom').value    = '';
-  document.getElementById('wlTo').value      = '';
-  document.getElementById('ocChoices').classList.add('hidden');
-  document.getElementById('ocWaitlistForm').classList.remove('hidden');
-}
-
-function backToOutcomeChoices() {
-  document.getElementById('ocWaitlistForm').classList.add('hidden');
-  document.getElementById('ocChoices').classList.remove('hidden');
-}
-
-async function confirmWaitlist() {
-  if (!pendingClose) return;
-  const { taskId, student } = pendingClose;
-
-  const patch = {
-    kind: 'waitlist',
-    due_date: null,
-    waitlisted_at: new Date().toISOString(),
-    waitlist_teacher_id:  document.getElementById('wlTeacher').value || null,
-    waitlist_day_of_week: document.getElementById('wlDay').value !== ''
-                             ? parseInt(document.getElementById('wlDay').value, 10) : null,
-    waitlist_time_from:  document.getElementById('wlFrom').value || null,
-    waitlist_time_to:    document.getElementById('wlTo').value   || null,
-  };
-  const { error } = await db.from('tasks').update(patch).eq('id', taskId);
-  if (error) { showToast('Could not add to the waiting list: ' + error.message, 'error'); return; }
-
-  const { error: noteErr } = await db.from('task_notes').insert({
-    task_id: taskId,
-    note_text: 'Student added to waiting list.',
-    logged_by: me.id,
-  });
-  if (noteErr) console.error('[tasks] waiting-list log entry failed:', noteErr);
-
-  document.getElementById('outcomeModal').classList.add('hidden');
-  pendingClose = null;
-
-  showToast(`${student.name} added to the waiting list.`, 'success');
-  await loadTasks();
 }
 
 async function resolveEnquiry(outcome) {
@@ -2072,24 +1645,21 @@ async function resolveEnquiry(outcome) {
 // The plain close, with the enquiry prompt already dealt with
 // Some tasks have an email that goes with them. Offer it at the moment
 // the admin closes the task, rather than expecting them to remember.
-//
-// Finance problem tasks used to be offered here too — closing one asked
-// to resend the payment email and raised tomorrow's follow-up task in a
-// loop. The studio decided against that (Oct 2026): once the Finance
-// Follow-up email has gone out, the task is chased and logged just like
-// any other task, and marking it done should simply close it — no
-// prompt, no second email. `sendFinanceFollowUp()` is still what the
-// Students page button calls to send that first email.
 async function offerTaskEmail(id) {
   const t = tasks.find(x => x.id === id);
   if (!t || t.subject_type !== 'student') return;
 
   const title = String(t.title ?? '').toLowerCase();
-  if (!title.startsWith('check-in')) return;
+  const isCheckIn = title.startsWith('check-in');
+  const isFinance = title.startsWith('finance follow-up');
+  if (!isCheckIn && !isFinance) return;
 
-  if (!confirm('Send the check-in email to the student?')) return;
+  const what = isCheckIn ? 'the check-in email' : 'the payment follow-up email';
+  if (!confirm(`Send ${what} to the student?`)) return;
 
-  const r = await sendCheckInEmail(t.subject_id, me.id);
+  const r = isCheckIn
+    ? await sendCheckInEmail(t.subject_id, me.id)
+    : await sendFinanceFollowUp(t.subject_id, me.id);
 
   showToast(
     r === 'sent' ? 'Email sent.'
@@ -2307,7 +1877,6 @@ function renderRecurringList() {
     return `<div class="rt-row">
       <div>
         <div class="task-title">${escapeHtml(r.title)}</div>
-        ${r.description ? `<div class="text-sm text-muted" style="margin:0.15rem 0 0.2rem;white-space:pre-wrap;">${escapeHtml(r.description.length > 140 ? r.description.slice(0, 140) + '…' : r.description)}</div>` : ''}
         <div class="task-meta">
           <span>${describeRecurrence(r)}</span>
           <span class="tag">${studioName(r.studio_id)}</span>
@@ -2366,7 +1935,6 @@ function openRecurringEditModal(id) {
   document.getElementById('rtId').value = id ?? '';
   document.getElementById('rtModalTitle').textContent = id ? 'Edit recurring task' : 'New recurring task';
   document.getElementById('rtTitle').value = r?.title ?? '';
-  document.getElementById('rtDescription').value = r?.description ?? '';
   document.getElementById('rtType').value  = r?.recurrence_type ?? 'weekly';
   document.getElementById('rtStudio').value   = r?.studio_id   ?? '';
   document.getElementById('rtAssignee').value = r?.assigned_to ?? '';
@@ -2463,8 +2031,6 @@ async function saveRecurringTask() {
   const type = document.getElementById('rtType').value;
   const payload = {
     title,
-    // Copied into the log of each task this rule generates
-    description: document.getElementById('rtDescription').value.trim() || null,
     recurrence_type: type,
     weekday: null, day_of_month: null, week_of_month: null,
     studio_id:   document.getElementById('rtStudio').value   || null,

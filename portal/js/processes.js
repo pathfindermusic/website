@@ -760,6 +760,135 @@ async function sendEnquiryAcknowledgement(studentId, sentBy) {
     SIGNATURE, sentBy);
 }
 
+// 1b — General lesson information, sent on request from an enquiry task
+// ("Email lesson info" on Tasks). Most enquiries only want to know the lesson
+// types, fees and opening times, so an admin can answer in one click instead
+// of retyping it. Goes to the enquirer's own and parent address, with the
+// sending studio BCC'd (sendStudentEmail does both).
+//
+// The Christmas shutdown wording is date-driven so nobody has to remember to
+// edit it: it is quoted until the shutdown has finished, and the "lessons
+// resume on…" line is added only in the weeks around it. Update this block
+// each year (or set `to` in the past to switch the shutdown wording off).
+const LESSON_INFO_SHUTDOWN = {
+  from:   '2026-12-21', fromLabel:   '21 December 2026',
+  to:     '2027-01-08', toLabel:     '8 January 2027',
+  resumeLabel: '9 January 2027',
+  mentionResumeFrom: '2026-11-30',   // start saying "lessons resume on…" from this date
+};
+
+const LESSON_INFO_SUBJECT = 'Music lessons at Pathfinder – lesson information';
+
+// Builds the email text. Pure (no database access) so it can be tested alone.
+//   p = { firstName, parentName, instruments: [..], studioName, today: 'YYYY-MM-DD' }
+function buildLessonInfoEmail(p) {
+  const first  = String(p.firstName  ?? '').trim();
+  const parent = String(p.parentName ?? '').trim().split(/\s+/)[0] || '';
+  const sd     = LESSON_INFO_SHUTDOWN;
+  const today  = p.today;
+
+  const instr = (p.instruments ?? [])
+    .map(i => String(i ?? '').trim()).filter(i => i && i.toLowerCase() !== 'other');
+  const instrText = instr.length === 0 ? 'music'
+    : instr.length === 1 ? instr[0].toLowerCase()
+    : instr.slice(0, -1).map(i => i.toLowerCase()).join(', ') + ' and ' + instr[instr.length - 1].toLowerCase();
+
+  // A parent's name means the lessons are for the child; otherwise the
+  // enquirer is the student.
+  const greeting = parent ? (first ? `Hi ${first} and ${parent},` : `Hi ${parent},`)
+                          : (first ? `Hi ${first},` : 'Hi there,');
+  const forWhom  = parent && first ? ` for ${first}` : '';
+  const starter  = parent && first ? first : 'you';
+
+  const offerGuitarGroups =
+    instr.length === 0 || instr.some(i => i.toLowerCase() === 'guitar');
+
+  let shutdown;
+  if (today && today <= sd.to) {
+    shutdown = `We are only closed on public holidays and during our Christmas shutdown period, ` +
+               `which runs from ${sd.fromLabel} to ${sd.toLabel}.`;
+    if (today >= sd.mentionResumeFrom) {
+      shutdown += ` Lessons resume on ${sd.resumeLabel}, so ${starter} can begin from that date ` +
+                  `if our teachers have availability.`;
+    }
+  } else {
+    shutdown = 'We are only closed on public holidays and during our Christmas shutdown period.';
+  }
+
+  const parts = [
+    greeting,
+
+    `Thank you for your enquiry about ${instrText} lessons${forWhom}.`,
+
+    `**General information**\n` +
+    `At Pathfinder Music, our teachers are active performers who bring real-life experience ` +
+    `to their teaching. Our lessons blend theory and practical playing, and are tailored to ` +
+    `each student's experience level.`,
+
+    `For beginner and intermediate students, we highly recommend weekly private lessons for ` +
+    `personalised one-on-one progress. Private lessons are available as 30-minute or ` +
+    `60-minute sessions. Mature students, advanced students and students preparing for ` +
+    `exams are encouraged to enrol in 60-minute lessons.`,
+
+    `Our lesson fees are:`,
+
+    `- 30-minute private lesson: $48 per session\n` +
+    `- 60-minute private lesson: $85 per session`,
+  ];
+
+  if (offerGuitarGroups) {
+    parts.push(
+      `For guitar, we also offer group lessons of up to four (4) students. Group lessons ` +
+      `run for 60 minutes and cost $41 per student.`);
+  }
+
+  parts.push(
+    `**Scheduling and hours**\n` +
+    `We are open Monday to Friday from 4:00 PM to 9:00 PM, and Saturdays from 10:00 AM to ` +
+    `2:00 PM. Lessons run throughout the school holidays. ${shutdown}`,
+
+    `**Enrolment details**\n` +
+    `Once enrolled, lessons run weekly on an ongoing basis until you choose to stop, which ` +
+    `requires 4 weeks' notice. Lessons can be paused for an extended break (up to 1 month) ` +
+    `with 2 weeks' notice. Payments are made by direct debit from the card you nominate, ` +
+    `and are processed automatically the day before each scheduled lesson.`,
+
+    `If you would like to arrange a trial lesson, please let us know your preferred days and ` +
+    `times and we will check our teachers' availability.`,
+
+    `If you have any questions, feel free to reply to this email or call us on ` +
+    `0489\u00A0930\u00A0719 or 0434\u00A0198\u00A0929.`,
+
+    `We look forward to hearing from you.`,
+
+    `Kind regards,\n` +
+    `Pathfinder Music${p.studioName ? ' ' + p.studioName : ''}`,
+  );
+
+  return { subject: LESSON_INFO_SUBJECT, bodyText: parts.join('\n\n') };
+}
+
+// Sends it. Returns the same codes as sendStudentEmail ('sent', 'no-address',
+// 'no-studio-email', 'failed'…).
+async function sendLessonInfoEmail(studentId, sentBy) {
+  const { data: s } = await db.from('students')
+    .select('first_name,parent_name').eq('id', studentId).maybeSingle();
+  if (!s) return 'failed';
+  const { data: ins } = await db.from('student_instruments')
+    .select('instrument').eq('student_id', studentId);
+  const studio = await studioFor(studentId);
+  if (!studio) return 'no-studio-email';
+
+  const { subject, bodyText } = buildLessonInfoEmail({
+    firstName:   s.first_name,
+    parentName:  s.parent_name,
+    instruments: (ins ?? []).map(r => r.instrument),
+    studioName:  studio.name,
+    today:       new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Melbourne' }),
+  });
+  return sendStudentEmail(studentId, subject, bodyText, sentBy);
+}
+
 // 2 — Check-in, a fortnight in
 async function sendCheckInEmail(studentId, sentBy) {
   return sendStudentEmail(studentId,

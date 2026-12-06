@@ -621,6 +621,10 @@ let bokGradeLevels = [];   // [{id, code, tier, label, sort_order}]
   // waits for them just before it first draws the list.
   const gradesP = db.from('bok_grade_levels').select('*').order('sort_order')
     .then(({ data }) => { bokGradeLevels = data ?? []; });
+  // Sent here from the Tasks page after a conversion? Open that student's
+  // checklist straight away, alongside the full load.
+  const wantedProc = sessionStorage.getItem('openProcessStudentId');
+  if (wantedProc) openProcessFast(wantedProc);
   await loadStudents(Promise.all([gradesP, loadStudios()]));
 })();
 
@@ -660,64 +664,74 @@ async function loadStudios() {
 }
 
 // ---- Load students ----
-// How this stays quick: every query that doesn't depend on another one
-// is sent at the same moment, so the page waits for the slowest chain
-// rather than the sum of every query. The chains are: the student list →
-// (profiles, instruments, grades, teacher assignments → lessons) and,
-// from the moment the student list arrives, the enrolment checklists
-// (loadProcesses) alongside it. The auth-user list (a Netlify function,
-// the slowest single call) and the teacher list start immediately and are
-// only waited for when the table is drawn. Big lookups go through
-// dbFetchByIds(), which splits long id lists and pages past Supabase's
-// silent 1000-row response cap.
+// How this stays quick:
+//  * Every query that doesn't depend on another one is sent at the same
+//    moment, so the page waits for the slowest chain rather than the sum.
+//  * The list is DRAWN as soon as the basic records are in (student,
+//    profile, instruments, grades, teachers). The two slow extras — the
+//    enrolment checklists (loadProcesses) and the auth-user list (a Netlify
+//    function) — keep loading and fill in afterwards: until they arrive the
+//    Enrolment cell shows "…" and the End enrolment / login buttons are
+//    disabled placeholders (procsReady / authReady), so nothing can be
+//    started from half-known state.
+//  * After an action that touches ONE student (save, start a checklist,
+//    reactivate…) only that student is re-fetched — see refreshStudent().
+//    A full reload is for first load and bulk import.
+// Big lookups go through dbFetchByIds(), which splits long id lists and
+// pages past Supabase's silent 1000-row response cap.
 // `prereq` (optional) is page-start work — studios, grade levels — that
 // must have finished before the list is first drawn.
-let listReady = false;   // filterStudents() draws nothing until the first full load
-async function loadStudents(prereq = null) {
-  // Every real auth.users id, for Add login/Reset PW — see authUserIds'
-  // own comment for why students.email can't answer that.
-  const authIdsP = fetch('/.netlify/functions/create-user', {
+let listReady  = false;   // filterStudents() draws nothing until the first load has the basics
+let procsReady = false;   // checklist state (badges, ending buttons) known yet?
+let authReady  = false;   // authUserIds known yet?
+let teacherProfilesP = null;
+let fastOpenedId = null;  // a checklist opened ahead of the full list (see openProcessFast)
+
+const STUDENT_COLS = 'id, status, user_id, studio_id, email, parent_name, parent_phone, ' +
+  'parent_email, enquiry_notes, enquiry_date, enquiry_source, lesson_reminders, ' +
+  'first_name, last_name, additional_notes';
+
+const perfMark = (label, t0) => console.info(`[students] ${label}: ${Math.round(performance.now() - t0)} ms`);
+
+// Teachers and their names: independent of the students. Cached, because
+// refreshStudent() reuses them (a teacher list that changed mid-session is
+// picked up by the next full load).
+function getTeacherProfiles(force = false) {
+  if (force || !teacherProfilesP) {
+    teacherProfilesP = (async () => {
+      const { data: teacherData } = await db.from('teachers').select('id, user_id');
+      const uids = (teacherData ?? []).map(t => t.user_id).filter(Boolean);
+      const { data: tp } = uids.length
+        ? await db.from('profiles').select('id, first_name, last_name').in('id', uids)
+        : { data: [] };
+      const byId = {};
+      (teacherData ?? []).forEach(t => {
+        const p = (tp ?? []).find(p => p.id === t.user_id);
+        if (p) byId[t.id] = p;
+      });
+      return byId;
+    })();
+    teacherProfilesP.catch(() => { teacherProfilesP = null; });
+  }
+  return teacherProfilesP;
+}
+
+// Every real auth.users id, for Add login/Reset PW — see authUserIds'
+// own comment for why students.email can't answer that. null = unknown.
+function fetchAuthIds() {
+  return fetch('/.netlify/functions/create-user', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action: 'list-user-ids' }),
-  }).then(r => r.json()).catch(() => ({ ids: [] }));
+  }).then(r => r.ok ? r.json() : null).catch(() => null);
+}
 
-  // Teachers and their names: independent of the students, so fetched now.
-  const teachersP = (async () => {
-    const { data: teacherData } = await db.from('teachers').select('id, user_id');
-    const uids = (teacherData ?? []).map(t => t.user_id).filter(Boolean);
-    const { data: tp } = uids.length
-      ? await db.from('profiles').select('id, first_name, last_name').in('id', uids)
-      : { data: [] };
-    const byId = {};
-    (teacherData ?? []).forEach(t => {
-      const p = (tp ?? []).find(p => p.id === t.user_id);
-      if (p) byId[t.id] = p;
-    });
-    return byId;
-  })();
-
-  // Fetch students base records only
-  // Prospective and lapsed are enquiries, not students — they live on
-  // the Enquiries page and would otherwise clutter this list.
-  let studentData;
-  try {
-    studentData = await dbFetchPaged(() => db
-      .from('students')
-      .select('id, status, user_id, studio_id, email, parent_name, parent_phone, ' +
-              'parent_email, enquiry_notes, enquiry_date, enquiry_source, lesson_reminders, ' +
-              'first_name, last_name, additional_notes')
-      .in('status', ['trial','active','inactive'])
-      .order('id'));
-  } catch (error) {
-    showToast('Error loading students: ' + error.message, 'error'); return;
-  }
-
+// The records the list and the edit modal use, for any set of base
+// student rows: profile, instruments, grades, teacher assignments.
+// Used for the whole list (loadStudents) and for a single student
+// (refreshStudent).
+async function buildStudentRecords(studentData, teachersP) {
   const studentIds = studentData.map(s => s.id);
   const userIds    = studentData.map(s => s.user_id);
-
-  // The checklists only need the student ids, so they load alongside
-  // everything below rather than after it.
-  const processesP = loadProcesses(studentData);
 
   const [profileRows, instrRows, assignRows, gradeRows] = await Promise.all([
     dbFetchByIds(userIds, c => db.from('profiles').select('*').in('id', c).order('id')),
@@ -771,8 +785,7 @@ async function loadStudents(prereq = null) {
   const gradeMap = {};
   gradeRows.forEach(r => { (gradeMap[r.student_id] ??= {})[r.instrument] = r; });
 
-  // Merge everything
-  const merged = studentData.map(s => ({
+  return studentData.map(s => ({
     ...s,
     profiles:            profileMap[s.user_id] ?? null,
     student_instruments: instrMap[s.id] ?? [],
@@ -782,28 +795,46 @@ async function loadStudents(prereq = null) {
       teachers: { profiles: teacherProfileMap[st.teacher_id] ?? null }
     }))
   }));
+}
 
-  // Wait for the rest: checklists, the auth-user list, studios/grade names.
-  await processesP;
-  authUserIds = new Set((await authIdsP)?.ids ?? []);
+async function loadStudents(prereq = null) {
+  const t0 = performance.now();
+  const authIdsP  = fetchAuthIds();
+  const teachersP = getTeacherProfiles(true);
+
+  // Fetch students base records only
+  // Prospective and lapsed are enquiries, not students — they live on
+  // the Enquiries page and would otherwise clutter this list.
+  let studentData;
+  try {
+    studentData = await dbFetchPaged(() => db
+      .from('students')
+      .select(STUDENT_COLS)
+      .in('status', ['trial','active','inactive'])
+      .order('id'));
+  } catch (error) {
+    showToast('Error loading students: ' + error.message, 'error'); return;
+  }
+  perfMark('student rows', t0);
+
+  // The checklists only need the student ids, so they load alongside
+  // everything below rather than after it — and no longer hold the list up.
+  const processesP = loadProcesses(studentData);
+  processesP.catch(() => {});   // handled below; avoids an unhandled-rejection warning meanwhile
+
+  const merged = await buildStudentRecords(studentData, teachersP);
   if (prereq) await prereq;
 
   allStudents = merged;
   listReady = true;
   filterStudents();   // keep the active filter — never render the raw list
+  perfMark('list drawn', t0);
 
   // Flag markers arrive after the first draw so they never delay the list
   refreshFlagInfo();
 
-  // Arrived here straight after converting someone — open their checklist
-  const wanted = sessionStorage.getItem('openProcessStudentId');
-  if (wanted) {
-    sessionStorage.removeItem('openProcessStudentId');
-    if (procByStudent[wanted]) openProcess(wanted);
-  }
-
   // Arrived from a student's name in the Lessons page (students.html?student=<id>)
-  // — open that student's record, once.
+  // — open that student's record, once. Needs only the list, not the checklists.
   const linked = new URLSearchParams(location.search).get('student');
   if (linked) {
     history.replaceState(null, '', location.pathname);
@@ -811,6 +842,107 @@ async function loadStudents(prereq = null) {
     if (idx >= 0) openStudentByIndex(idx);
     else showToast('That student could not be found.', 'warning');
   }
+
+  // The slow extras fill in as they arrive.
+  const procDone = processesP.then(() => {
+    procsReady = true;
+    perfMark('checklists ready', t0);
+    // A checklist opened ahead of the list (openProcessFast) was painted from
+    // its own quick fetch; show the fully-loaded state now.
+    if (fastOpenedId && procModalShowing(fastOpenedId) && procByStudent[fastOpenedId]) paintProcess(fastOpenedId);
+    fastOpenedId = null;
+    filterStudents();
+  }).catch(err => {
+    console.error('[students] checklists failed to load', err);
+    showToast('The checklists could not be loaded — please refresh the page.', 'error');
+  });
+  const authDone = authIdsP.then(r => {
+    if (r && Array.isArray(r.ids)) {
+      authUserIds = new Set(r.ids);
+      authReady = true;
+      perfMark('logins ready', t0);
+      filterStudents();
+    } else {
+      console.error('[students] login list unavailable');
+      showToast('Could not check which students have logins — refresh the page before using Add login / Reset PW.', 'warning');
+    }
+  });
+
+  // Callers that `await loadStudents()` expect a fully loaded page.
+  await Promise.all([procDone, authDone]);
+
+  // Arrived here straight after converting someone — open their checklist
+  // (normally already open: see openProcessFast).
+  const wanted = sessionStorage.getItem('openProcessStudentId');
+  if (wanted) {
+    sessionStorage.removeItem('openProcessStudentId');
+    if (procByStudent[wanted] && !procModalShowing(wanted)) openProcess(wanted);
+  }
+}
+
+// Re-fetch ONE student (and only theirs) after an action that changed
+// them, and update the list in place — instead of reloading everyone.
+// Falls back to a full load if anything goes wrong, so the list can never
+// be left showing stale data silently.
+async function refreshStudent(studentId) {
+  const t0 = performance.now();
+  try {
+    const { data: base, error } = await db.from('students')
+      .select(STUDENT_COLS).eq('id', studentId).maybeSingle();
+    if (error) throw error;
+
+    const idx = allStudents.findIndex(x => x.id === studentId);
+    if (!base || !['trial','active','inactive'].includes(base.status)) {
+      // no longer a student of this list (e.g. moved back to an enquiry)
+      if (idx >= 0) allStudents.splice(idx, 1);
+      [procByStudent, endPending, endRunning, endDone, lastLessonBy].forEach(m => { delete m[studentId]; });
+      filterStudents();
+      return;
+    }
+
+    const [[rec]] = await Promise.all([
+      buildStudentRecords([base], getTeacherProfiles()),
+      loadProcesses([base], { merge: true }),
+    ]);
+    if (idx >= 0) allStudents[idx] = rec; else allStudents.push(rec);
+
+    // Does their login exist? (Only the one account is checked.)
+    if (rec.user_id && !authUserIds.has(rec.user_id)) {
+      try {
+        const r = await fetch('/.netlify/functions/create-user', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'get-email', userId: rec.user_id }),
+        });
+        if (r.ok) authUserIds.add(rec.user_id);
+      } catch (_) { /* the full list's answer stands */ }
+    }
+
+    filterStudents();
+    perfMark('refreshed one student', t0);
+
+    // Flag markers for this student (and any family they link to)
+    flagCheckStudents([studentId]).then(f => {
+      if (f[studentId]) flagInfo[studentId] = f[studentId]; else delete flagInfo[studentId];
+      filterStudents();
+    }).catch(() => {});
+  } catch (err) {
+    console.error('[students] single refresh failed, reloading the list', err);
+    await loadStudents();
+  }
+}
+
+// Arrived from the Tasks page right after a conversion: the checklist for
+// THAT student opens as soon as their own record is in, without waiting for
+// the whole list.
+async function openProcessFast(studentId) {
+  try {
+    await refreshStudent(studentId);
+    if (procByStudent[studentId] && allStudents.some(x => x.id === studentId)) {
+      sessionStorage.removeItem('openProcessStudentId');
+      fastOpenedId = studentId;
+      openProcess(studentId);
+    }
+  } catch (e) { console.warn('[students] quick open failed; the full load will open it', e); }
 }
 
 async function refreshFlagInfo() {
@@ -865,6 +997,8 @@ function renderStudents(students) {
             : ''}
           ${s.status === 'inactive'
             ? `<button class="btn btn-secondary btn-sm" onclick="reactivateStudent('${s.id}')">Reactivate</button>`
+            : (!procsReady && !procByStudent[s.id])
+              ? `<button class="btn btn-ghost btn-sm" disabled title="Loading checklists…">…</button>`
             : endDone[s.id]
               ? `<button class="btn btn-ghost btn-sm" onclick="openProcess('${s.id}')"
                     title="Checklist done — they attend until their last lesson">Leaving${
@@ -879,7 +1013,9 @@ function renderStudents(students) {
                       endPending[s.id].due_date
                         ? formatShortDate(parseLocalDate(endPending[s.id].due_date)) : 'soon'}</button>`
               : `<button class="btn btn-danger btn-sm" onclick="endEnrolmentFor('${s.id}')">End enrolment</button>`}
-          ${(s.email && authUserIds.has(s.user_id))
+          ${(!authReady && !authUserIds.has(s.user_id))
+            ? `<button class="btn btn-ghost btn-sm" disabled title="Checking logins…">…</button>`
+            : (s.email && authUserIds.has(s.user_id))
             ? `<button class="btn btn-ghost btn-sm" onclick="resetPassword('${s.user_id}','${studentName}')">Reset PW</button>`
             : sharesLoginWith(s)
               ? `<button class="btn btn-ghost btn-sm" disabled title="Signs in with ${sharesLoginWith(s)}">Shared login</button>`
@@ -901,7 +1037,11 @@ let lastLessonBy  = {};   // studentId -> their final lesson date
 
 // `students` is the freshly fetched student list (loadStudents passes it
 // in, because allStudents isn't replaced until the whole load is done).
-async function loadProcesses(students = allStudents) {
+// opts.merge: `students` is just a few students whose checklist state is
+// being refreshed — their entries are replaced inside the live maps and
+// everyone else's is left alone (refreshStudent), instead of the maps being
+// rebuilt for the whole list.
+async function loadProcesses(students = allStudents, opts = {}) {
   const nextProcByStudent = {};
   const nextEndPending    = {};
   const nextEndRunning    = {};
@@ -911,6 +1051,15 @@ async function loadProcesses(students = allStudents) {
   // all the way through — so it builds into fresh objects and swaps them
   // in only when finished, never leaving a half-filled set on show.
   const swapIn = () => {
+    if (opts.merge) {
+      const ids = students.map(s => s.id);
+      [[procByStudent, nextProcByStudent], [endPending, nextEndPending], [endRunning, nextEndRunning],
+       [endDone, nextEndDone], [lastLessonBy, nextLastLessonBy]].forEach(([live, next]) => {
+        ids.forEach(id => { delete live[id]; });
+        Object.assign(live, next);
+      });
+      return;
+    }
     procByStudent = nextProcByStudent; endPending = nextEndPending;
     endRunning = nextEndRunning; endDone = nextEndDone; lastLessonBy = nextLastLessonBy;
   };
@@ -1072,6 +1221,9 @@ async function loadProcesses(students = allStudents) {
 }
 
 function renderProcCell(studentId) {
+  if (!procsReady && !procByStudent[studentId]) {
+    return `<span class="text-muted" style="font-size:0.78rem;" title="Loading checklists…">…</span>`;
+  }
   const entry = procByStudent[studentId];
   if (!entry) {
     const s = allStudents.find(x => x.id === studentId);
@@ -1126,7 +1278,7 @@ async function startNextProcess() {
   try {
     await startProcess(studentId, type, currentProfile.id, opts);
     closeProcess();
-    await loadStudents();
+    await refreshStudent(studentId);
     if (procByStudent[studentId]) openProcess(studentId);
     showToast(`${label} checklist started.`, 'success');
   } catch (err) {
@@ -1266,7 +1418,7 @@ async function offerStartProcess(studentId) {
 
   try {
     await startProcess(studentId, type, currentProfile.id);
-    await loadStudents();
+    await refreshStudent(studentId);
     if (procByStudent[studentId]) openProcess(studentId);
     showToast('Checklist started.', 'success');
   } catch (err) { showToast(err.message, 'error'); }
@@ -1330,7 +1482,7 @@ async function runProcessHousekeeping(studentId) {
       const r = await maybeSendConfirmation(studentId, currentProfile.id);
       if (r === 'sent') {
         showToast('Confirmation email sent to the student.', 'success');
-        await loadStudents();
+        await refreshStudent(studentId);
       }
     })(), PROC_HOUSEKEEPING_MS);
     if (procModalShowing(studentId) && procByStudent[studentId]) paintProcess(studentId);
@@ -1546,7 +1698,7 @@ async function syncProcessStatus(studentId) {
         'Checklist complete. They stay active until their last lesson — ' +
         'the "Mark student inactive" task will prompt you then.', 'success');
     }
-    await loadStudents();
+    await refreshStudent(studentId);
   }
 }
 
@@ -1721,6 +1873,10 @@ async function applyRemindersToFamily(studentId, on) {
     .update({ lesson_reminders: on }).in('id', ids);
 
   if (error) { showToast('Could not update reminders: ' + error.message, 'error'); return; }
+  // Siblings are no longer re-fetched after a save, so keep their in-memory
+  // copy in step — otherwise editing a sibling later would show (and could
+  // re-save) the old household setting.
+  allStudents.forEach(x => { if (ids.includes(x.id)) x.lesson_reminders = on; });
   if (ids.length > 1) {
     showToast(`Lesson reminders ${on ? 'on' : 'off'} for all ${ids.length} students in this family.`, 'success');
   }
@@ -1770,8 +1926,9 @@ async function addLogin(studentId) {
       await db.from('profiles').delete().eq('id', oldUserId);
     }
 
+    pwStudentId = studentId;
     showPasswordModal(name, data.email ?? addr, data.tempPassword ?? data.password);
-    await loadStudents();
+    await refreshStudent(studentId);
   } catch (err) {
     showToast('Could not create the login: ' + err.message, 'error');
   }
@@ -1850,6 +2007,7 @@ function openStudentModal(student = null) {
     const hasLogin = !!(student.user_id && authUserIds.has(student.user_id));
     document.getElementById('sEmailLoginStatus').textContent = hasLogin
       ? 'Has a portal login.'
+      : !authReady ? 'Checking for a portal login…'
       : 'No portal login yet — "Add login" on the student list creates one; saving this field alone will not.';
     document.getElementById('sStudio').value       = student.studio_id ?? '';
     document.getElementById('sStatus').value       = student.status               ?? 'active';
@@ -2239,6 +2397,7 @@ async function saveStudent() {
         throw new Error(sErr.message);
       }
       studentId = sData.id;
+      pwStudentId = studentId;
 
       // Show the temporary password so the admin can pass it on. Only
       // where a login was actually created — a sibling sharing a family
@@ -2311,7 +2470,7 @@ async function saveStudent() {
       showToast(editId ? 'Student updated.' : 'Student added.', 'success');
     }
     closeStudentModal();
-    await loadStudents();
+    await refreshStudent(studentId);
 
   } catch (err) {
     showToast(err.message, 'error');
@@ -2378,7 +2537,7 @@ async function endEnrolmentFor(studentId) {
   if (lastLessonDate === null) return;
   try {
     await startProcess(studentId, 'end_enrolment', currentProfile.id, lastLessonDate ? { lastLessonDate } : {});
-    await loadStudents();
+    await refreshStudent(studentId);
     if (procByStudent[studentId]) openProcess(studentId);
     showToast('End enrolment checklist started.', 'success');
   } catch (err) {
@@ -2438,7 +2597,7 @@ async function endLessonsFor(studentId) {
       `${res.series} series ended. Last lesson ${formatShortDate(parseLocalDate(endDate))}, ` +
       `and the follow-up task moves to ${formatShortDate(parseLocalDate(res.taskDate))}.` + closedNote,
       'success');
-    await loadStudents();
+    await refreshStudent(studentId);
     if (procByStudent[studentId]) openProcess(studentId);
   } catch (err) {
     showToast('Could not end the lessons: ' + err.message, 'error');
@@ -2471,7 +2630,7 @@ async function reactivateStudent(studentId) {
     .ilike('title', 'Mark student inactive%');
 
   showToast('Student reactivated.', 'success');
-  await loadStudents();
+  await refreshStudent(studentId);
 }
 
 // ---- CSV Template download ----
@@ -2633,10 +2792,14 @@ function showPasswordModal(name, email, password) {
   document.getElementById('passwordModal').classList.remove('hidden');
 }
 
+// The student the temporary password was just shown for (new student or
+// new login) — only their row needs refreshing when the modal closes.
+let pwStudentId = null;
 function closePasswordModal() {
   document.getElementById('passwordModal').classList.add('hidden');
   showToast('Student added successfully.', 'success');
-  loadStudents();
+  if (pwStudentId) { const id = pwStudentId; pwStudentId = null; refreshStudent(id); }
+  else loadStudents();
 }
 
 function copyToClipboard(inputId) {

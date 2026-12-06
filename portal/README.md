@@ -2280,6 +2280,33 @@ shared code in `js/events-common.js`; database in `supabase/events.sql`.
   called from `enquiries.html` and `students.html`. No SQL. Background: in Oct
   2026 a trial checklist sat on a mistaken guitar record while the piano lesson
   was booked on a second record of the same student.
+- **"Email lesson info" on enquiry tasks (Dec 2026).** Most enquiries only want lesson types, fees
+  and opening times. On a task whose subject is a prospective student (the Enquiry box at the top
+  of the task), admins get an **Email lesson info** button. It confirms (showing the recipients and
+  warning if it was already sent), emails the enquirer's own and parent address, BCCs the sending
+  studio (the student's studio) and adds an "Emailed general lesson information to…" entry to the
+  task's contact log (counts as an email contact attempt). No database change. The wording lives
+  in `buildLessonInfoEmail()` in `js/processes.js`: names, instrument(s) and studio are filled in
+  automatically; the guitar group-lesson paragraph is included only for guitar or an unknown
+  instrument; fees, hours and phone numbers are plain text in that function — edit them there.
+  The Christmas-shutdown wording is date-driven from `LESSON_INFO_SHUTDOWN` (quoted until the
+  shutdown ends, "lessons resume on…" added from `mentionResumeFrom`); update that block each year.
+- **Students page speed-up (Dec 2026).** Admins reported Students loading slowly, and slowness
+  after adding a trial student / finishing an enquiry or trial follow-up task. Three changes in
+  `students.html`: (1) after an action that affects ONE student (save/add, start a checklist,
+  reactivate, end enrolment/lessons, add login, password modal close) only that student is
+  re-fetched — `refreshStudent(id)` reuses `buildStudentRecords()` and `loadProcesses(…,
+  {merge:true})`, falling back to a full `loadStudents()` on any error; full loads remain for
+  first load and CSV import. Because siblings are no longer re-fetched, `applyRemindersToFamily`
+  now updates their in-memory `lesson_reminders` too. (2) Arriving from Tasks after a conversion
+  (`sessionStorage.openProcessStudentId`), `openProcessFast()` loads just that student and opens
+  their checklist while the full list is still loading (the page repaints it when the full load
+  completes). (3) The list is drawn as soon as the basic records are in; checklist badges, the
+  End-enrolment button and Add login/Reset PW show "…" placeholders (`procsReady` / `authReady`)
+  until the checklists and the auth-user list (`create-user` `list-user-ids`) arrive, so nothing
+  can be started from half-known state. Timings are logged to the browser console as
+  `[students] … ms` (F12 → Console) to compare before/after. If the checklist or login lookups fail
+  the placeholders stay and a toast asks for a refresh.
 - **Lessons: "Delete range" button (Dec 2026).** In the lesson modal, next to "Cancel this
   lesson only": the admin picks a start and end date (both included) and a note (default
   "Student away"); the dialog previews exactly which lessons of THAT series will be cancelled.
