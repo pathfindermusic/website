@@ -747,6 +747,7 @@
         <div class="flex gap-1" style="flex-wrap:wrap;">
           <button class="btn btn-secondary btn-sm" onclick="editSeries()">Edit series</button>
           <button class="btn btn-danger btn-sm" onclick="cancelOccurrence('single')">Cancel this lesson only</button>
+          <button class="btn btn-danger btn-sm" onclick="openRangeModal()" title="Cancel every lesson of this series between two dates">Delete range</button>
           <button class="btn btn-danger btn-sm" onclick="cancelOccurrence('future')">Cancel this + all future</button>
           <button class="btn btn-danger btn-sm" onclick="cancelOccurrence('all')">Cancel entire series</button>
         </div>
@@ -808,6 +809,50 @@
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="closeCloneModal()">Cancel</button>
       <button class="btn btn-primary" id="cloneSaveBtn" onclick="saveClone()">Clone Lesson</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     DELETE RANGE MODAL — cancel every occurrence of this series
+     between two dates (both included), e.g. a student's holiday.
+     ============================================================ -->
+<div class="modal-overlay hidden" id="rangeModal">
+  <div class="modal" style="max-width:470px;">
+    <div class="modal-header">
+      <span class="modal-title">Delete Range — cancel lessons between two dates</span>
+      <button class="modal-close" onclick="closeRangeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="rangeSummary" style="background:var(--off-white);border:1px solid var(--border);border-radius:var(--r-sm);padding:0.85rem;margin-bottom:1rem;font-size:0.875rem;line-height:1.65;"></div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">From (first lesson cancelled) *</label>
+          <input class="form-input" type="date" id="rangeStart" onchange="refreshRangePreview()">
+        </div>
+        <div class="form-group">
+          <label class="form-label">To (last lesson cancelled) *</label>
+          <input class="form-input" type="date" id="rangeEnd" onchange="refreshRangePreview()">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Note (shown on the Lessons grid)</label>
+        <input class="form-input" type="text" id="rangeNote" maxlength="200" placeholder="e.g. Student away on holiday">
+      </div>
+      <div id="rangePreview" style="font-size:0.875rem;line-height:1.55;margin-bottom:0.5rem;"></div>
+      <div class="form-hint">
+        Each lesson in the range is cancelled exactly like &ldquo;Cancel this lesson only&rdquo;: it stays
+        on the grid as a cancelled slot with the note above, and the time is free to rebook. No lesson
+        credits are given and no email is sent. Lessons already cancelled, completed or with attendance
+        marked are left alone, and so is everything outside the two dates.
+      </div>
+      <div class="clash-error" id="rangeErr" style="margin-top:0.75rem;">
+        <span>🚫</span><span id="rangeErrMsg"></span>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeRangeModal()">Close</button>
+      <button class="btn btn-danger" id="rangeGoBtn" onclick="saveRange()" disabled>Cancel lessons</button>
     </div>
   </div>
 </div>
@@ -5142,6 +5187,186 @@ async function offerCreditMovements(occId, studentIds, reason, defaultNote) {
   } else {
     showToast(`Logged ${rows.length} lesson credit${rows.length !== 1 ? 's' : ''}.`, 'success');
   }
+}
+
+// ============================================================
+// DELETE RANGE — cancel every occurrence of this lesson between two dates
+// (both included). Same end result per lesson as cancelOccurrence('single'):
+// status 'cancelled', the note, and each student marked "Teacher cancelled"
+// — but with no credit prompt and no email (the student asked for the break).
+// ============================================================
+const rEsc = t => String(t ?? '').replace(/[&<>"']/g, ch => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[ch]));
+let rangeLessonId = null, rangeOccId = null, rangePlan = null, rangeSaving = false, rangeSeq = 0;
+
+function showRangeError(msg) {
+  document.getElementById('rangeErrMsg').textContent = msg;
+  document.getElementById('rangeErr').classList.add('show');
+}
+
+function closeRangeModal() {
+  document.getElementById('rangeModal').classList.add('hidden');
+  rangeLessonId = rangeOccId = rangePlan = null;
+  rangeSeq++;                                        // ignore any preview still loading
+}
+
+function openRangeModal() {
+  const occId = document.getElementById('occId').value;
+  const occ   = allOccurrences.find(o => o.id === occId);
+  if (!occ || !occ.lessons?.id) { showToast('Could not find this lesson.', 'error'); return; }
+  rangeOccId = occId; rangeLessonId = occ.lessons.id; rangePlan = null;
+
+  const l       = occ.lessons;
+  const teacher = allTeachers.find(t => t.id === l.teacher_id);
+  const tName   = teacher ? `${teacher.profile?.first_name ?? ''} ${teacher.profile?.last_name ?? ''}`.trim() : '—';
+  const sNames  = (occ.lessonStudents ?? []).map(sid => {
+    const s = allStudents.find(x => x.id === sid);
+    return s ? `${s.profile?.first_name ?? ''} ${s.profile?.last_name ?? ''}`.trim() : '—';
+  });
+  document.getElementById('rangeSummary').innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;">
+      <div><span class="text-muted text-sm">Teacher</span><div class="font-bold">${rEsc(tName)}</div></div>
+      <div><span class="text-muted text-sm">Instrument</span><div class="font-bold">${rEsc(l.instrument ?? '—')}</div></div>
+      <div><span class="text-muted text-sm">Usual time</span><div class="font-bold">${DAY_NAMES[parseLocalDate((occ.date ?? '').slice(0, 10)).getDay()]} ${l.start_time ? formatTime(l.start_time) : ''}</div></div>
+      <div><span class="text-muted text-sm">Student(s)</span><div class="font-bold">${sNames.length ? rEsc(sNames.join(', ')) : '— none —'}</div></div>
+    </div>`;
+
+  const d = (occ.date ?? '').slice(0, 10);
+  document.getElementById('rangeStart').value = d;
+  document.getElementById('rangeEnd').value   = d;
+  document.getElementById('rangeNote').value  = 'Student away';
+  document.getElementById('rangeErr').classList.remove('show');
+  document.getElementById('rangeModal').classList.remove('hidden');
+  refreshRangePreview();
+}
+
+// Work out, from the database, exactly which lessons the range would cancel.
+async function refreshRangePreview() {
+  const seq   = ++rangeSeq;
+  const start = document.getElementById('rangeStart').value;
+  const end   = document.getElementById('rangeEnd').value;
+  const prev  = document.getElementById('rangePreview');
+  const btn   = document.getElementById('rangeGoBtn');
+  document.getElementById('rangeErr').classList.remove('show');
+  rangePlan = null; btn.disabled = true; btn.textContent = 'Cancel lessons';
+
+  if (!start || !end) { prev.textContent = 'Choose both dates.'; return; }
+  if (end < start)    { prev.textContent = ''; showRangeError('The end date is before the start date.'); return; }
+  if (start < toISODate(new Date())) {
+    prev.textContent = '';
+    showRangeError("Delete range is for upcoming lessons — the start date can't be in the past. Use “Cancel this lesson only” for a lesson that has already passed.");
+    return;
+  }
+  prev.innerHTML = '<span class="text-muted">Checking the lessons in this range…</span>';
+
+  const lessonId = rangeLessonId;
+  const { data: occs, error } = await db.from('lesson_occurrences')
+    .select('id,date,status,occurrence_notes')
+    .eq('lesson_id', lessonId).gte('date', start).lte('date', end).order('date');
+  if (seq !== rangeSeq) return;
+  if (error) { prev.textContent = ''; showRangeError('Could not load the lessons: ' + error.message); return; }
+
+  const ids = (occs ?? []).map(o => o.id);
+  const [attRes, rosterRes] = await Promise.all([
+    ids.length ? db.from('attendance').select('lesson_occurrence_id,status').in('lesson_occurrence_id', ids) : { data: [] },
+    db.from('lesson_students').select('student_id,added_for_occurrence_id').eq('lesson_id', lessonId),
+  ]);
+  if (seq !== rangeSeq) return;
+  if (attRes.error || rosterRes.error) {
+    prev.textContent = ''; showRangeError('Could not load the lessons: ' + (attRes.error ?? rosterRes.error).message); return;
+  }
+
+  // An occurrence already marked present/absent is history (or a credit has
+  // already been dealt with) — leave it alone. 'Teacher cancelled' alone is fine.
+  const markedIds = new Set((attRes.data ?? []).filter(a => a.status !== 'teacher_cancelled').map(a => a.lesson_occurrence_id));
+  const toCancel = [], skip = { cancelled: [], completed: [], marked: [] };
+  (occs ?? []).forEach(o => {
+    if (o.status === 'cancelled')      skip.cancelled.push(o);
+    else if (o.status === 'completed') skip.completed.push(o);
+    else if (markedIds.has(o.id))      skip.marked.push(o);
+    else toCancel.push(o);
+  });
+
+  rangePlan = { start, end, toCancel, roster: rosterRes.data ?? [] };
+
+  const fd  = o => formatShortDate(parseLocalDate(o.date.slice(0, 10)));
+  const dates = toCancel.map(fd);
+  const shown = dates.length > 10 ? dates.slice(0, 5).join(', ') + ' … ' + dates.slice(-3).join(', ') : dates.join(', ');
+  let html = toCancel.length
+    ? `<b>${toCancel.length} lesson${toCancel.length !== 1 ? 's' : ''}</b> will be cancelled: <span class="text-muted">${rEsc(shown)}</span>`
+    : '<b>No lessons</b> from this series need cancelling in that range.';
+  const why = [];
+  if (skip.cancelled.length) why.push(`${skip.cancelled.length} already cancelled`);
+  if (skip.completed.length) why.push(`${skip.completed.length} already completed`);
+  if (skip.marked.length)    why.push(`${skip.marked.length} with attendance already marked (${skip.marked.map(fd).join(', ')})`);
+  if (why.length) html += `<div class="text-muted" style="margin-top:0.25rem;">Left alone: ${rEsc(why.join('; '))}.</div>`;
+  prev.innerHTML = html;
+
+  btn.disabled = !toCancel.length;
+  btn.textContent = toCancel.length ? `Cancel ${toCancel.length} lesson${toCancel.length !== 1 ? 's' : ''}` : 'Cancel lessons';
+}
+
+async function saveRange() {
+  if (rangeSaving) return;                           // a second click while the first is running
+  if (!rangePlan || !rangePlan.toCancel.length) return;
+  rangeSaving = true;
+  const btn = document.getElementById('rangeGoBtn');
+  btn.disabled = true; btn.textContent = 'Cancelling…';
+  document.getElementById('rangeErr').classList.remove('show');
+  try {
+    const { toCancel, roster } = rangePlan;
+    const note = document.getElementById('rangeNote').value.trim();
+
+    // The note replaces nothing silently: a lesson that already had its own
+    // note (e.g. "Makeup lesson for …") keeps it after the new one.
+    const newNote = o => {
+      const old = (o.occurrence_notes ?? '').trim();
+      if (!note) return old || null;
+      return old && old !== note ? `${note} — ${old}` : note;
+    };
+    const plain = toCancel.filter(o => !(o.occurrence_notes ?? '').trim());
+    const withNote = toCancel.filter(o => (o.occurrence_notes ?? '').trim());
+
+    if (plain.length) {
+      const { error } = await db.from('lesson_occurrences')
+        .update({ status: 'cancelled', occurrence_notes: note || null }).in('id', plain.map(o => o.id)).eq('status', 'scheduled');
+      if (error) throw new Error(error.message);
+    }
+    for (const o of withNote) {
+      const { error } = await db.from('lesson_occurrences')
+        .update({ status: 'cancelled', occurrence_notes: newNote(o) }).eq('id', o.id).eq('status', 'scheduled');
+      if (error) throw new Error(error.message);
+    }
+
+    // Mark each student "Teacher cancelled", as the single cancel does:
+    // permanent students plus anyone added for just that one lesson.
+    const permanent = roster.filter(r => !r.added_for_occurrence_id).map(r => r.student_id);
+    const now = new Date().toISOString();
+    const attRows = [];
+    toCancel.forEach(o => {
+      const sids = new Set(permanent);
+      roster.filter(r => r.added_for_occurrence_id === o.id).forEach(r => sids.add(r.student_id));
+      sids.forEach(sid => attRows.push({
+        lesson_occurrence_id: o.id, student_id: sid, status: 'teacher_cancelled',
+        marked_by: currentProfile.id, marked_at: now,
+      }));
+    });
+    if (attRows.length) {
+      const { error } = await db.from('attendance').upsert(attRows, { onConflict: 'lesson_occurrence_id,student_id' });
+      if (error) showToast('Lessons cancelled, but the students could not be marked: ' + error.message, 'warning');
+    }
+
+    showToast(`${toCancel.length} lesson${toCancel.length !== 1 ? 's' : ''} cancelled.`, 'success');
+    closeRangeModal();
+    closeOccModal();
+    loadView();
+  } catch (err) {
+    showRangeError('Could not cancel the lessons: ' + err.message + ' — some may already be cancelled; check the grid before trying again.');
+    btn.textContent = 'Cancel lessons';
+    rangeSaving = false;
+    await refreshRangePreview();                     // show what is left to do
+    return;
+  }
+  rangeSaving = false;
 }
 
 async function cancelOccurrence(scope) {

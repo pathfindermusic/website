@@ -2280,6 +2280,16 @@ shared code in `js/events-common.js`; database in `supabase/events.sql`.
   called from `enquiries.html` and `students.html`. No SQL. Background: in Oct
   2026 a trial checklist sat on a mistaken guitar record while the piano lesson
   was booked on a second record of the same student.
+- **Lessons: "Delete range" button (Dec 2026).** In the lesson modal, next to "Cancel this
+  lesson only": the admin picks a start and end date (both included) and a note (default
+  "Student away"); the dialog previews exactly which lessons of THAT series will be cancelled.
+  Each one is cancelled like "Cancel this lesson only" — `status = 'cancelled'`, the note on the
+  occurrence (an existing note is kept after it) and each student (permanent + guest) marked
+  `teacher_cancelled` — but with no credit prompt and no email, since it is the student's own
+  request. Already-cancelled, completed and attendance-marked occurrences are skipped, the
+  start date can't be in the past, and a repeat click is ignored. Cancelled (not deleted) so
+  the slot is freed for rebooking and "Edit series" can't regenerate them. `lessons.html` only;
+  no database change.
 - **Cash ticket sales at reception (Nov 2026).** Ticket sales page → **💵 Record
   cash sale** (admins/superuser; enabled while the event is upcoming and "Sell tickets
   online" is on). The admin enters buyer name, email, performer and number of tickets
