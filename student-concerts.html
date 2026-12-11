@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>Student Concerts — Pathfinder Music Lessons</title>
-<meta name="description" content="Watch Pathfinder Music Lessons student concerts from 2018 to present. Every semester our students take the stage.">
+<meta name="description" content="Watch videos and see photos from Pathfinder Music Lessons student concerts, 2018 to present. Every semester our students take the stage.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -96,6 +96,38 @@ footer { background: var(--charcoal); padding: 3.5rem 2rem 2rem; border-top: 3px
 .cta-band p{color:rgba(255,255,255,0.82);font-size:0.9rem;margin-bottom:1.75rem;max-width:460px;margin-left:auto;margin-right:auto;}
 .btn-white{display:inline-flex;align-items:center;background:var(--white);color:var(--orange);font-size:0.875rem;font-weight:800;padding:0.78rem 1.75rem;border-radius:var(--r-sm);text-decoration:none;transition:background 0.18s,transform 0.14s;}
 .btn-white:hover{background:var(--off-white);transform:translateY(-1px);}
+/* PHOTO GALLERY (Dec 2026) */
+.photos-head{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:0.9rem;}
+.photos-title{font-size:0.8rem;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:var(--dark-grey);}
+.photos-note{font-size:0.8rem;color:var(--mid-grey);}
+.photos-note a{color:var(--orange);text-decoration:none;}
+.photos-note a:hover{text-decoration:underline;}
+.gallery{columns:4 230px;column-gap:10px;}
+.g-item{display:block;break-inside:avoid;margin:0 0 10px;border-radius:var(--r-sm);overflow:hidden;background:var(--light-grey);line-height:0;cursor:zoom-in;position:relative;}
+.g-item img{width:100%;height:auto;display:block;transition:transform 0.25s,opacity 0.25s;}
+.g-item:hover img,.g-item:focus-visible img{transform:scale(1.04);}
+.g-item:focus-visible{outline:3px solid var(--orange);outline-offset:2px;}
+.gallery.collapsed .g-item.extra{display:none;}
+.g-more{display:flex;justify-content:center;margin-top:1.25rem;}
+.g-more button{font-family:inherit;}
+/* LIGHTBOX */
+.lb{position:fixed;inset:0;z-index:300;background:rgba(10,10,12,0.94);display:none;align-items:center;justify-content:center;}
+.lb.open{display:flex;}
+.lb-img{max-width:calc(100vw - 7rem);max-height:calc(100vh - 6.5rem);object-fit:contain;border-radius:var(--r-sm);box-shadow:0 8px 40px rgba(0,0,0,0.5);user-select:none;-webkit-user-drag:none;}
+.lb-btn{position:absolute;background:rgba(255,255,255,0.1);border:none;color:var(--white);cursor:pointer;border-radius:50%;width:46px;height:46px;font-size:1.5rem;line-height:1;display:flex;align-items:center;justify-content:center;transition:background 0.18s;font-family:inherit;}
+.lb-btn:hover,.lb-btn:focus-visible{background:var(--orange);outline:none;}
+.lb-close{top:1rem;right:1rem;}
+.lb-prev{left:1rem;top:50%;transform:translateY(-50%);}
+.lb-next{right:1rem;top:50%;transform:translateY(-50%);}
+.lb-count{position:absolute;bottom:1.1rem;left:0;right:0;text-align:center;color:rgba(255,255,255,0.62);font-size:0.8rem;font-weight:600;letter-spacing:0.08em;}
+body.lb-lock{overflow:hidden;}
+@media (max-width:600px){
+  .gallery{columns:2 140px;column-gap:8px;}
+  .g-item{margin-bottom:8px;}
+  .lb-img{max-width:100vw;max-height:calc(100vh - 8rem);border-radius:0;}
+  .lb-prev,.lb-next{top:auto;bottom:0.9rem;transform:none;width:44px;height:44px;}
+  .lb-prev{left:1rem;} .lb-next{right:1rem;}
+}
 </style>
 </head><body>
 <nav>
@@ -123,6 +155,107 @@ footer { background: var(--charcoal); padding: 3.5rem 2rem 2rem; border-top: 3px
 <section>
   <div class="container">
     <div class="concerts-list">
+      <div class="concert-item" id="dec-2026"><div class="concert-year"><div class="concert-dot"></div><div class="concert-label">December 2026</div><div class="concert-line"></div></div>
+        <div class="photos-head"><span class="photos-title">Photos · 95</span><span class="photos-note">Would you like a photo removed? Email <a href="mailto:kilsyth@pathfindermusiclessons.com.au">Kilsyth</a> or <a href="mailto:ringwood@pathfindermusiclessons.com.au">Ringwood</a> and we'll take it down.</span></div>
+        <div class="gallery" id="gallery">
+        <a class="g-item" href="img/concerts/2026-12/dec2026-001.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-001.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 1 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-002.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-002.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 2 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-003.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-003.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 3 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-004.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-004.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 4 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-005.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-005.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 5 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-006.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-006.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 6 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-007.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-007.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 7 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-008.jpg" data-w="1125" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-008.jpg" width="520" height="924" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 8 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-009.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-009.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 9 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-010.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-010.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 10 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-011.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-011.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 11 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-012.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-012.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 12 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-013.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-013.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 13 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-014.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-014.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 14 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-015.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-015.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 15 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-016.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-016.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 16 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-017.jpg" data-w="1125" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-017.jpg" width="520" height="924" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 17 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-018.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-018.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 18 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-019.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-019.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 19 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-020.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-020.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 20 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-021.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-021.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 21 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-022.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-022.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 22 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-023.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-023.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 23 of 95)"></a>
+        <a class="g-item" href="img/concerts/2026-12/dec2026-024.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-024.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 24 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-025.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-025.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 25 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-026.jpg" data-w="2000" data-h="1125"><img src="img/concerts/2026-12/t/dec2026-026.jpg" width="520" height="292" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 26 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-027.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-027.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 27 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-028.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-028.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 28 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-029.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-029.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 29 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-030.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-030.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 30 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-031.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-031.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 31 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-032.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-032.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 32 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-033.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-033.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 33 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-034.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-034.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 34 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-035.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-035.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 35 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-036.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-036.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 36 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-037.jpg" data-w="1500" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-037.jpg" width="520" height="693" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 37 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-038.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-038.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 38 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-039.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-039.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 39 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-040.jpg" data-w="2000" data-h="1382"><img src="img/concerts/2026-12/t/dec2026-040.jpg" width="520" height="359" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 40 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-041.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-041.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 41 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-042.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-042.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 42 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-043.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-043.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 43 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-044.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-044.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 44 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-045.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-045.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 45 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-046.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-046.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 46 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-047.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-047.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 47 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-048.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-048.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 48 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-049.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-049.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 49 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-050.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-050.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 50 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-051.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-051.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 51 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-052.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-052.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 52 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-053.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-053.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 53 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-054.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-054.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 54 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-055.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-055.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 55 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-056.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-056.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 56 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-057.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-057.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 57 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-058.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-058.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 58 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-059.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-059.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 59 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-060.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-060.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 60 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-061.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-061.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 61 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-062.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-062.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 62 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-063.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-063.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 63 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-064.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-064.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 64 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-065.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-065.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 65 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-066.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-066.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 66 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-067.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-067.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 67 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-068.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-068.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 68 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-069.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-069.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 69 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-070.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-070.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 70 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-071.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-071.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 71 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-072.jpg" data-w="1500" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-072.jpg" width="520" height="693" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 72 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-073.jpg" data-w="1500" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-073.jpg" width="520" height="693" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 73 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-074.jpg" data-w="1500" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-074.jpg" width="520" height="693" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 74 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-075.jpg" data-w="1500" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-075.jpg" width="520" height="693" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 75 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-076.jpg" data-w="1500" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-076.jpg" width="520" height="693" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 76 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-077.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-077.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 77 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-078.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-078.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 78 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-079.jpg" data-w="1500" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-079.jpg" width="520" height="693" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 79 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-080.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-080.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 80 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-081.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-081.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 81 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-082.jpg" data-w="1500" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-082.jpg" width="520" height="693" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 82 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-083.jpg" data-w="1500" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-083.jpg" width="520" height="693" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 83 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-084.jpg" data-w="1500" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-084.jpg" width="520" height="693" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 84 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-085.jpg" data-w="1500" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-085.jpg" width="520" height="693" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 85 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-086.jpg" data-w="1500" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-086.jpg" width="520" height="693" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 86 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-087.jpg" data-w="1500" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-087.jpg" width="520" height="693" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 87 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-088.jpg" data-w="1500" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-088.jpg" width="520" height="693" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 88 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-089.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-089.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 89 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-090.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-090.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 90 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-091.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-091.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 91 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-092.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-092.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 92 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-093.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-093.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 93 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-094.jpg" data-w="1500" data-h="2000"><img src="img/concerts/2026-12/t/dec2026-094.jpg" width="520" height="693" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 94 of 95)"></a>
+        <a class="g-item extra" href="img/concerts/2026-12/dec2026-095.jpg" data-w="2000" data-h="1500"><img src="img/concerts/2026-12/t/dec2026-095.jpg" width="520" height="390" loading="lazy" decoding="async" alt="Student performing at the December 2026 concert (photo 95 of 95)"></a>
+        </div>
+        <div class="g-more" id="gMore" hidden><button type="button" class="btn btn-outline-dark" id="gMoreBtn">Show all 95 photos</button></div>
+      </div>
       <div class="concert-item"><div class="concert-year"><div class="concert-dot"></div><div class="concert-label">December 2024</div><div class="concert-line"></div></div><div class="video-wrap"><iframe src="https://www.youtube.com/embed/ZeHtdR3c5tA" title="Student Concert December 2024" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div></div>
       <div class="concert-item"><div class="concert-year"><div class="concert-dot"></div><div class="concert-label">December 2022</div><div class="concert-line"></div></div><div class="video-wrap"><iframe src="https://www.youtube.com/embed/hkoU6Cunbds" title="Student Concert December 2022" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div></div>
       <div class="concert-item"><div class="concert-year"><div class="concert-dot"></div><div class="concert-label">June 2022</div><div class="concert-line"></div></div><div class="video-wrap"><iframe src="https://www.youtube.com/embed/NVZcreiTmkA" title="Student Concert June 2022" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div></div>
@@ -172,9 +305,69 @@ footer { background: var(--charcoal); padding: 3.5rem 2rem 2rem; border-top: 3px
     </div>
   </div>
 </footer>
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Photo viewer">
+  <button class="lb-btn lb-close" id="lbClose" aria-label="Close">&times;</button>
+  <button class="lb-btn lb-prev" id="lbPrev" aria-label="Previous photo">&#8249;</button>
+  <img class="lb-img" id="lbImg" alt="">
+  <button class="lb-btn lb-next" id="lbNext" aria-label="Next photo">&#8250;</button>
+  <div class="lb-count" id="lbCount"></div>
+</div>
 <script>
 const nt=document.getElementById("nt"),nl=document.getElementById("nl");
 nt.addEventListener("click",()=>nl.classList.toggle("open"));
 document.querySelectorAll("a[href^=\"#\"]").forEach(a=>a.addEventListener("click",()=>nl.classList.remove("open")));
+
+// Photo gallery: show the first batch, "show all" reveals the rest, and a
+// simple lightbox (arrows / swipe / Esc). Without JavaScript every thumbnail
+// is a plain link to the full-size photo.
+(function(){
+  var gal=document.getElementById("gallery"); if(!gal) return;
+  var items=[].slice.call(gal.querySelectorAll(".g-item"));
+  var more=document.getElementById("gMore"), moreBtn=document.getElementById("gMoreBtn");
+  var lb=document.getElementById("lb"), lbImg=document.getElementById("lbImg"), lbCount=document.getElementById("lbCount");
+  var cur=0, lastFocus=null, startX=null;
+  if(items.some(function(a){return a.classList.contains("extra");})){ gal.classList.add("collapsed"); more.hidden=false; }
+  moreBtn.addEventListener("click",function(){ gal.classList.remove("collapsed"); more.hidden=true; });
+  function show(i){
+    cur=(i+items.length)%items.length;
+    var a=items[cur];
+    lbImg.src=a.getAttribute("href");
+    lbImg.alt=a.querySelector("img").alt;
+    lbCount.textContent=(cur+1)+" / "+items.length;
+    [cur+1,cur-1].forEach(function(n){ var p=new Image(); p.src=items[(n+items.length)%items.length].getAttribute("href"); });
+  }
+  function open(i){
+    lastFocus=document.activeElement;
+    gal.classList.remove("collapsed"); more.hidden=true;
+    show(i); lb.classList.add("open"); document.body.classList.add("lb-lock");
+    document.getElementById("lbClose").focus();
+  }
+  function close(){
+    lb.classList.remove("open"); document.body.classList.remove("lb-lock"); lbImg.removeAttribute("src");
+    if(lastFocus&&lastFocus.focus) lastFocus.focus();
+  }
+  items.forEach(function(a,i){ a.addEventListener("click",function(e){ e.preventDefault(); open(i); }); });
+  document.getElementById("lbClose").addEventListener("click",close);
+  document.getElementById("lbPrev").addEventListener("click",function(){ show(cur-1); });
+  document.getElementById("lbNext").addEventListener("click",function(){ show(cur+1); });
+  lb.addEventListener("click",function(e){ if(e.target===lb) close(); });
+  document.addEventListener("keydown",function(e){
+    if(!lb.classList.contains("open")) return;
+    if(e.key==="Escape") close();
+    else if(e.key==="ArrowLeft") show(cur-1);
+    else if(e.key==="ArrowRight") show(cur+1);
+    else if(e.key==="Tab"){
+      var f=[].slice.call(lb.querySelectorAll("button")); var first=f[0], last=f[f.length-1];
+      if(e.shiftKey&&document.activeElement===first){ e.preventDefault(); last.focus(); }
+      else if(!e.shiftKey&&document.activeElement===last){ e.preventDefault(); first.focus(); }
+    }
+  });
+  lb.addEventListener("touchstart",function(e){ startX=e.changedTouches[0].clientX; },{passive:true});
+  lb.addEventListener("touchend",function(e){
+    if(startX===null) return;
+    var dx=e.changedTouches[0].clientX-startX; startX=null;
+    if(Math.abs(dx)>50) show(cur+(dx<0?1:-1));
+  },{passive:true});
+})();
 </script>
 </body></html>
