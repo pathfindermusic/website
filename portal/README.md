@@ -2280,6 +2280,15 @@ shared code in `js/events-common.js`; database in `supabase/events.sql`.
   called from `enquiries.html` and `students.html`. No SQL. Background: in Oct
   2026 a trial checklist sat on a mistaken guitar record while the piano lesson
   was booked on a second record of the same student.
+- **Every trial booking sends the trial email (Dec 2026).** The trial confirmation used to go out only
+  through an *in-progress* `trial_confirmation` checklist whose "Confirmation email sent" step was still
+  unsent (`maybeSendConfirmation()`). A second trial after a missed one found the first checklist already
+  sent/completed, so nothing was sent. `saveLesson()` (lessons.html) now calls
+  `sendTrialBookingEmail(studentId, lessonId, sentBy)` (js/processes.js) for any one-off of kind *Trial*:
+  it tries `maybeSendConfirmation()` first, and if that did not send, emails about *that* lesson directly
+  (`buildLessonSummary(..., onlyLessonId)`), using the same wording (`trialConfirmationBody()`), from and
+  BCC'd to the studio. It skips if the checklist's own send already covered the lesson (sent_at after the
+  lesson's `created_at`), and ticks an open checklist's email step. No database change.
 - **"Email lesson info" on enquiry tasks (Dec 2026).** Most enquiries only want lesson types, fees
   and opening times. On a task whose subject is a prospective student (the Enquiry box at the top
   of the task), admins get an **Email lesson info** button. It confirms (showing the recipients and
@@ -2938,7 +2947,7 @@ yes** (a `confirm()` — OK sends, Cancel doesn't). One helper,
 studioId})`, is called from:
 
 - `saveLesson()` — a new one-off whose kind is *Makeup lesson* or *One-off
-  request* (not *Trial*: `maybeSendConfirmation()` already sends the trial
+  request* (not *Trial*: `sendTrialBookingEmail()` sends the trial
   email). The date used is the actual first occurrence date, from
   `plannedDates()`.
 - `saveClone()` — Clone to new timeslot; worded "makeup" only when one student's

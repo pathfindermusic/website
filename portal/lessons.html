@@ -3550,7 +3550,12 @@ async function saveLesson() {
         // from — now there is one
         await realignProcessTasks(sid);
 
-        const r = await maybeSendConfirmation(sid, currentProfile?.id);
+        // A trial always gets its confirmation — including a second trial
+        // after a missed one, when the first checklist has long since sent
+        // its email. Anything else goes through the open checklist.
+        const r = (isOneOff && oneOffKind === 'trial')
+          ? await sendTrialBookingEmail(sid, lessonId, currentProfile?.id)
+          : await maybeSendConfirmation(sid, currentProfile?.id);
         if (r === 'sent') showToast('Confirmation email sent to the student.', 'success');
         else if (r === 'no-studio-email')
           showToast('No confirmation email sent — the studio has no email address.', 'warning');

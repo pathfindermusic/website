@@ -413,7 +413,7 @@ const POLICIES =
   'friendly, honest and open bunch — so feel free to tell us when we\'re doing well, ' +
   'when we\'re not, any questions you have, whatever.';
 
-async function buildLessonSummary(studentId, wantSeries = false, since = null) {
+async function buildLessonSummary(studentId, wantSeries = false, since = null, onlyLessonId = null) {
   const { data: ls } = await db.from('lesson_students')
     .select('lesson_id').eq('student_id', studentId);
   const ids = (ls ?? []).map(r => r.lesson_id);
@@ -425,6 +425,8 @@ async function buildLessonSummary(studentId, wantSeries = false, since = null) {
   // Only lessons booked for this process — otherwise a student's
   // existing lesson would be described as their new one
   if (since) lq = lq.gte('created_at', since);
+  // A trial booked on its own — describe exactly that lesson
+  if (onlyLessonId) lq = lq.eq('id', onlyLessonId);
   const { data: lessons } = await lq;
   if (!lessons?.length) return null;
 
@@ -550,6 +552,27 @@ async function ensureLoginForEnrolment(studentId) {
   }
 }
 
+// The trial confirmation wording. One place, because it is sent from two:
+// the checklist's "Confirmation email sent" step, and a trial booked for a
+// student whose checklist has already run (sendTrialBookingEmail below).
+function trialConfirmationBody(lesson) {
+  const details =
+    (lesson.firstDate ? `Date: ${lesson.firstDate}\n` : '') +
+    `Time: ${lesson.time}\n` +
+    `Teacher: ${lesson.teacher}\n` +
+    `Studio: ${lesson.studio}\n` +
+    `Instrument: ${lesson.instrument}`;
+  return `{{first_name}}, your trial lesson is booked!\n\n` +
+    `Welcome to Pathfinder Music Lessons! We're so happy to help you on your ` +
+    `musical journey :)\n\n` +
+    `TRIAL DETAILS\n\n` +
+    `**${details}**\n\n` +
+    `See you then!\n\n` +
+    `Pay for your lesson: ${PAYMENT_URL}\n\n` +
+    `${POLICIES}\n\n` +
+    `${SIGNATURE}`;
+}
+
 // Send if the lesson exists and it hasn't gone already.
 // Returns 'sent' | 'already' | 'no-lesson' | 'no-studio-email' | 'failed'
 async function maybeSendConfirmation(studentId, sentBy) {
@@ -606,11 +629,7 @@ async function maybeSendConfirmation(studentId, sentBy) {
     // Zoho held the enrolment and MyMusicStaff held the lessons, so they
     // went as two separate emails. Both live here now.
     const details = isTrial
-      ? (lesson.firstDate ? `Date: ${lesson.firstDate}\n` : '') +
-        `Time: ${lesson.time}\n` +
-        `Teacher: ${lesson.teacher}\n` +
-        `Studio: ${lesson.studio}\n` +
-        `Instrument: ${lesson.instrument}`
+      ? ''                                  // the trial body builds its own
       : `Instrument: ${lesson.instrument}\n` +
         `Lesson type: ${lesson.type}\n` +
         `Teacher: ${lesson.teacher}\n` +
@@ -620,15 +639,7 @@ async function maybeSendConfirmation(studentId, sentBy) {
         (lesson.firstDate ? `\nFirst lesson: ${lesson.firstDate}` : '');
 
     const body = isTrial
-      ? `{{first_name}}, your trial lesson is booked!\n\n` +
-        `Welcome to Pathfinder Music Lessons! We're so happy to help you on your ` +
-        `musical journey :)\n\n` +
-        `TRIAL DETAILS\n\n` +
-        `**${details}**\n\n` +
-        `See you then!\n\n` +
-        `Pay for your lesson: ${PAYMENT_URL}\n\n` +
-        `${POLICIES}\n\n` +
-        `${SIGNATURE}`
+      ? trialConfirmationBody(lesson)
       : `Congratulations {{first_name}}, you're enrolled!\n\n` +
         `Welcome to Pathfinder Music Lessons! We're so happy to help you on your ` +
         `musical journey :)\n\n` +
@@ -684,6 +695,83 @@ async function maybeSendConfirmation(studentId, sentBy) {
     return 'sent';
   }
   return 'already';
+}
+
+
+// A trial lesson was just booked: make sure the student is told, whatever
+// state their checklist is in.
+//
+// maybeSendConfirmation() only works through a checklist that is still in
+// progress with its email not yet sent. That fits a first trial, but not a
+// second one — after a missed trial the first checklist has already sent
+// its email (or been completed), so booking another trial found nothing to
+// send and the student heard nothing. This is the safety net behind it: it
+// tries the checklist first, and if that did not send, emails about the
+// new lesson directly.
+//
+// Returns 'sent' | 'covered' | 'no-lesson' | 'no-studio-email' | 'failed'
+async function sendTrialBookingEmail(studentId, lessonId, sentBy) {
+  const first = await maybeSendConfirmation(studentId, sentBy);
+  if (first === 'sent' || first === 'no-studio-email' || first === 'failed') return first;
+
+  const lesson = await buildLessonSummary(studentId, false, null, lessonId);
+  if (!lesson) return 'no-lesson';
+  if (!lesson.studioEmail) return 'no-studio-email';
+
+  // Did the checklist's own send already cover this lesson? That happens
+  // when another page claimed it a moment ago (the Students checklist
+  // opening while this save ran). A send stamped after the lesson was
+  // created can only have been about it.
+  const { data: l } = await db.from('lessons')
+    .select('created_at').eq('id', lessonId).maybeSingle();
+  if (l?.created_at) {
+    const { data: procs } = await db.from('student_processes')
+      .select('id').eq('student_id', studentId).eq('process_type', 'trial_confirmation')
+      .eq('status', 'in_progress');
+    if (procs?.length) {
+      const { data: sentItems } = await db.from('process_items')
+        .select('sent_at').in('process_id', procs.map(p => p.id))
+        .eq('auto_key', 'email_sent').gte('sent_at', l.created_at);
+      if (sentItems?.length) return 'covered';
+    }
+  }
+
+  try {
+    const res = await fetch('/.netlify/functions/send-email', {
+      method: 'POST',
+      headers: await authHeaders(),
+      body: JSON.stringify({
+        action: 'send', mode: 'students', studentIds: [studentId],
+        from: lesson.studioEmail,
+        fromName: `Pathfinder Music Lessons (${lesson.studio})`,
+        bcc: lesson.studioEmail,
+        subject: 'Your trial is booked, {{first_name}}!',
+        bodyText: trialConfirmationBody(lesson),
+        sentBy: sentBy ?? null,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.sent) {
+      console.error('[processes] trial booking email failed', data);
+      return 'failed';
+    }
+  } catch (err) {
+    console.error('[processes] trial booking email failed', err);
+    return 'failed';
+  }
+
+  // An open trial checklist whose email step is still waiting has now had
+  // its email — tick it, so it doesn't sit there looking undone.
+  try {
+    const { data: procs } = await db.from('student_processes')
+      .select('id').eq('student_id', studentId).eq('process_type', 'trial_confirmation')
+      .eq('status', 'in_progress');
+    if (procs?.length) {
+      await db.from('process_items').update({ sent_at: new Date().toISOString() })
+        .in('process_id', procs.map(p => p.id)).eq('auto_key', 'email_sent').is('sent_at', null);
+    }
+  } catch (_) { /* the email went; the tick is a courtesy */ }
+  return 'sent';
 }
 
 
