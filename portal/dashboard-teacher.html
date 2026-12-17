@@ -391,25 +391,70 @@ async function loadBokLibrary() {
   const { data: t } = await db.from('teachers').select('*').eq('user_id', currentProfile.id).single();
   teacherRecord = t;
 
-  await Promise.all([loadStats(), loadSchedule(), loadMyTasks(), loadBokLibrary()]);
+  // The schedule goes first and the stat tiles after it — they used to all
+  // start at once, which put four heavy schedule_view scans on the database
+  // together. Under load that is what tipped them over the statement
+  // timeout. The tiles now reuse the rows the schedule already fetched.
+  const small = Promise.all([loadMyTasks(), loadBokLibrary()]);
+  await loadSchedule();
+  await Promise.all([loadStats(), small]);
 })();
 
+// ---- Retrying a query that hit the database's time limit ----
+// "canceling statement due to statement timeout" is usually a busy moment,
+// not a broken query — the same request a second or two later normally
+// goes through, which is why refreshing "fixes itself". So do that
+// automatically instead of making the teacher refresh by hand.
+// `run` builds and awaits the query, returning {data, error, count}.
+function isTransientDbError(err) {
+  return /statement timeout|canceling statement|failed to fetch|networkerror|load failed/i
+    .test(String(err?.message ?? err ?? ''));
+}
+async function withRetry(run, { tries = 4, onRetry } = {}) {
+  let res;
+  for (let attempt = 1; attempt <= tries; attempt++) {
+    try { res = await run(); }
+    catch (err) { res = { data: null, error: err }; }
+    if (!res.error || !isTransientDbError(res.error) || attempt === tries) return res;
+    if (onRetry) onRetry(attempt);
+    await new Promise(r => setTimeout(r, 1200 * attempt));
+  }
+  return res;
+}
+
 // ---- Stats ----
+// Today and this-week counts come from the schedule rows already on the
+// page (same teacher, same dates, cancelled ones left out) rather than two
+// more scans of schedule_view. Only when today falls outside the week on
+// screen does today's count need its own (single-day) query.
+let scheduleLoadedOk = false;
 async function loadStats() {
   if (!teacherRecord) return;
   const today  = toISODate(new Date());
   const wEnd   = toISODate(new Date(weekStart.getTime() + 6 * 86400000));
   const wStart = toISODate(weekStart);
 
-  const [todayRes, weekRes, studentsRes, unmarkedRes] = await Promise.all([
-    db.from('schedule_view').select('occurrence_id', {count:'exact'}).eq('teacher_id', teacherRecord.id).eq('date', today).neq('occurrence_status','cancelled'),
-    db.from('schedule_view').select('occurrence_id', {count:'exact'}).eq('teacher_id', teacherRecord.id).gte('date', wStart).lte('date', wEnd).neq('occurrence_status','cancelled'),
-    countMyStudents(),
-    countUnmarked(teacherRecord.id),
-  ]);
+  const live = scheduleLoadedOk
+    ? scheduleRows.filter(r => r.occurrence_status !== 'cancelled') : null;
+  const inRange = (r, a, b) => { const d = r.date?.slice(0, 10); return d >= a && d <= b; };
 
-  document.getElementById('statToday').textContent    = todayRes.count  ?? '–';
-  document.getElementById('statWeek').textContent     = weekRes.count   ?? '–';
+  const weekCount  = live ? live.filter(r => inRange(r, wStart, wEnd)).length : null;
+  let   todayCount = null;
+  if (live && today >= wStart && today <= wEnd) {
+    todayCount = live.filter(r => inRange(r, today, today)).length;
+  } else {
+    const res = await withRetry(() => db.from('schedule_view')
+      .select('occurrence_id', { count: 'exact' })
+      .eq('teacher_id', teacherRecord.id).eq('date', today).neq('occurrence_status', 'cancelled'));
+    todayCount = res.count ?? null;
+  }
+
+  // One after the other, not all at once — each is its own database query
+  const studentsRes = await countMyStudents();
+  const unmarkedRes = await countUnmarked(teacherRecord.id);
+
+  document.getElementById('statToday').textContent    = todayCount ?? '–';
+  document.getElementById('statWeek').textContent     = weekCount  ?? '–';
   document.getElementById('statStudents').textContent = studentsRes ?? '–';
   document.getElementById('statUnmarked').textContent = unmarkedRes ?? '–';
 }
@@ -430,19 +475,33 @@ function lessonHasEnded(row, todayStr, nowHM) {
   return endMins <= (nh * 60 + nm);
 }
 
-// Count past-and-finished lessons that still need attendance marked
+// Count past-and-finished lessons that still need attendance marked.
+//
+// This used to read schedule_view for EVERY lesson since 1 Oct and filter
+// in the browser. schedule_view works out each lesson's roster and
+// attendance for every row, and the range grows by a week every week, so
+// this was the slowest query on the page — and it ran after every mark.
+// The database now counts them itself (my_unmarked_lesson_count, see
+// supabase/teacher-dashboard-perf.sql). Until that has been run, or if it
+// fails, the old way is used so the tile never goes missing.
 async function countUnmarked(teacherIdValue) {
   const now   = new Date();
   const today = toISODate(now);
   const nowHM = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:00`;
 
-  const { data } = await db.from('schedule_view')
+  const fast = await withRetry(() => db.rpc('my_unmarked_lesson_count', {
+    p_from: ATTENDANCE_MARKING_START, p_today: today, p_now: nowHM,
+  }));
+  if (!fast.error && typeof fast.data === 'number') return fast.data;
+
+  const { data, error } = await withRetry(() => db.from('schedule_view')
     .select('date,start_time,duration_mins')
     .eq('teacher_id', teacherIdValue)
     .gte('date', ATTENDANCE_MARKING_START)   // see supabase-client.js
     .lte('date', today)
     .neq('occurrence_status', 'cancelled')
-    .eq('fully_marked', false);
+    .eq('fully_marked', false));
+  if (error) return null;                    // tile shows "–", not a wrong number
 
   return (data ?? []).filter(r => lessonHasEnded(r, today, nowHM)).length;
 }
@@ -646,21 +705,34 @@ async function loadSchedule() {
 
   wrap.innerHTML = `<div class="loading"><div class="spinner"></div> Loading…</div>`;
 
-  const { data, error } = await db
+  scheduleLoadedOk = false;
+  const { data, error } = await withRetry(() => db
     .from('schedule_view')
     .select('*')
     .eq('teacher_id', teacherRecord.id)
     .gte('date', wStart)
     .lte('date', wEnd)
     .order('date')
-    .order('start_time');
+    .order('start_time'), {
+    onRetry: n => {
+      wrap.innerHTML = `<div class="loading"><div class="spinner"></div> The system is busy — trying again (${n})…</div>`;
+    },
+  });
 
   if (error) {
-    wrap.innerHTML = `<div class="empty-state"><p style="color:#dc2626;">${error.message}</p></div>`;
+    const busy = isTransientDbError(error);
+    wrap.innerHTML = `<div class="empty-state">
+      <p style="color:#dc2626;">${busy
+        ? 'The system is very busy right now and your schedule could not load.'
+        : escHtml(error.message)}</p>
+      <p class="text-sm text-muted">${busy ? 'Your attendance marks are saved. ' : ''}Please try again in a moment.</p>
+      <button class="btn btn-primary" onclick="loadSchedule()">Try again</button>
+    </div>`;
     return;
   }
 
   scheduleRows = data ?? [];   // used by the lesson-note notification
+  scheduleLoadedOk = true;
   await attachStudentNames(scheduleRows);
   await attachCurrentGrades(scheduleRows);
 
@@ -833,6 +905,13 @@ async function offerCreditMovements(occId, studentIds, reason, defaultNote, stud
 }
 
 // ---- Mark attendance ----
+// Refresh after a save: the schedule first, then the stat tiles (which reuse
+// its rows) and the task list — not all at once, see the init comment.
+async function refreshAfterMark() {
+  await loadSchedule();
+  await Promise.all([loadStats(), loadMyTasks()]);
+}
+
 async function markAttendance(occurrenceId, studentId, status) {
   if (!status) return;
   if (!studentId) { showToast('Could not identify the student. Please refresh.', 'error'); return; }
@@ -855,7 +934,7 @@ async function markAttendance(occurrenceId, studentId, status) {
   }
 
   await syncOccurrenceStatus(occurrenceId);
-  await Promise.all([loadSchedule(), loadStats(), loadMyTasks()]);
+  await refreshAfterMark();
 }
 
 // Upsert one student's attendance for one occurrence
@@ -988,7 +1067,7 @@ async function saveGroupAttendance() {
 
   closeGroupAttendance();
   await syncOccurrenceStatus(occId);
-  await Promise.all([loadSchedule(), loadStats(), loadMyTasks()]);
+  await refreshAfterMark();
 }
 
 // ---- Read-only lesson view ----

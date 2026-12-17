@@ -2280,6 +2280,16 @@ shared code in `js/events-common.js`; database in `supabase/events.sql`.
   called from `enquiries.html` and `students.html`. No SQL. Background: in Oct
   2026 a trial checklist sat on a mistaken guitar record while the piano lesson
   was booked on a second record of the same student.
+- **Teacher dashboard timeouts after marking attendance (Dec 2026).** Teachers got "canceling
+  statement due to statement timeout" after marking, sometimes for 6-10 refreshes. After each mark
+  `dashboard-teacher.html` re-ran four `schedule_view` scans at once; the worst was the *Unmarked* tile,
+  which read every lesson since `ATTENDANCE_MARKING_START` (1 Oct) and filtered in the browser, so it
+  slowed by a week of data every week and the overlap tipped one query over the limit. Fixes: the schedule
+  loads first and the Today / This week tiles reuse its rows (`loadStats()`); `withRetry()` retries a
+  timed-out query up to 4 times with a back-off and shows "busy — trying again" and a Try again button
+  instead of a raw error; *Unmarked* is counted by the database function `my_unmarked_lesson_count()`
+  (`supabase/teacher-dashboard-perf.sql`, plus `ANALYZE`), falling back to the old query until the SQL is run.
+  If it recurs, the SQL file ends with a `pg_stat_statements` query to find the slow statement.
 - **Every trial booking sends the trial email (Dec 2026).** The trial confirmation used to go out only
   through an *in-progress* `trial_confirmation` checklist whose "Confirmation email sent" step was still
   unsent (`maybeSendConfirmation()`). A second trial after a missed one found the first checklist already
