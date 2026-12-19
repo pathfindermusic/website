@@ -1118,6 +1118,54 @@ async function describeLastLessons(studentId, endDate) {
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+// Cancels every not-yet-cancelled occurrence of these lessons from
+// `fromDate` (inclusive). A recurring series is pre-generated years ahead,
+// so ending one can mean a couple of hundred rows, and doing that through
+// row-level security timed out ("canceling statement due to statement
+// timeout") — the lessons then stayed in the calendar. So:
+//   1. ask the database to do it in one go (cancel_occurrences_from, see
+//      supabase/cancel-occurrences-fn.sql — admin only, skips the per-row
+//      security checks);
+//   2. if that is not there yet, do it in small batches, retrying a batch
+//      that times out.
+// Returns { error } — null when every row was cancelled. Callers must
+// check it BEFORE marking the lessons themselves cancelled, otherwise a
+// half-done cancellation looks finished.
+async function cancelOccurrencesFrom(lessonIds, fromDate) {
+  const ids = [...new Set((lessonIds ?? []).filter(Boolean))];
+  if (!ids.length) return { error: null, count: 0 };
+
+  const viaDb = await db.rpc('cancel_occurrences_from', { p_lesson_ids: ids, p_from: fromDate });
+  if (!viaDb.error) return { error: null, count: viaDb.data };
+
+  const transient = err => /statement timeout|canceling statement|failed to fetch|network/i
+    .test(String(err?.message ?? err ?? ''));
+  const attempt = async fn => {
+    let res;
+    for (let n = 1; n <= 4; n++) {
+      res = await fn();
+      if (!res.error || !transient(res.error)) return res;
+      await new Promise(r => setTimeout(r, 1000 * n));
+    }
+    return res;
+  };
+
+  let occ;
+  try {
+    occ = await dbFetchByIds(ids, c => db.from('lesson_occurrences')
+      .select('id').in('lesson_id', c).gte('date', fromDate).neq('status', 'cancelled').order('id'));
+  } catch (err) { return { error: err }; }
+
+  const BATCH = 25;
+  for (let i = 0; i < occ.length; i += BATCH) {
+    const part = occ.slice(i, i + BATCH).map(o => o.id);
+    const { error } = await attempt(() => db.from('lesson_occurrences')
+      .update({ status: 'cancelled' }).in('id', part));
+    if (error) return { error, count: i };
+  }
+  return { error: null, count: occ.length };
+}
+
 // Ends every active series the student attends on `endDate`: occurrences up
 // to and including it stay, everything after is cancelled, past attendance and
 // notes are kept. Also moves the "Mark student inactive" task to a week after,
@@ -1128,9 +1176,9 @@ async function endLessonsOnDate(studentId, endDate, loggedBy) {
   if (!series.length) return { series: 0, taskDate: null, closed: { tasks: 0, rules: 0 } };
   const lessonIds = series.map(l => l.id);
 
-  const { error: oErr } = await db.from('lesson_occurrences')
-    .update({ status: 'cancelled' }).in('lesson_id', lessonIds).gt('date', endDate);
-  if (oErr) throw new Error(oErr.message);
+  // Occurrences first, and the lessons only once that has fully worked
+  const { error: oErr } = await cancelOccurrencesFrom(lessonIds, plusDays(endDate, 1));
+  if (oErr) throw new Error('could not cancel the lessons after ' + endDate + ' (' + oErr.message + ')');
 
   const { error: lErr } = await db.from('lessons')
     .update({ status: 'cancelled' }).in('id', lessonIds);
@@ -1297,8 +1345,14 @@ async function createProcessTasks(studentId, processType, createdBy, since = nul
         .order('date', { ascending: false }).limit(1);
       last = occ?.[0]?.date ?? null;
     }
+    // An ongoing series is generated years ahead, so its "last" lesson can
+    // be in 2029 — a due date nobody would ever see. Only trust it when the
+    // lessons really do stop within about six months; otherwise remind in a
+    // week. (Setting the last lesson date later moves the task to a week
+    // after that — see endLessonsOnDate.)
     let due = today;
-    if (last) { const d = parseLocalDate(last); d.setDate(d.getDate() + 7); due = toISODate(d); }
+    if (last && last <= plusDays(today, 180)) due = plusDays(last, 7);
+    else due = plusDays(today, 7);
     add('Mark student inactive', due);
   }
 

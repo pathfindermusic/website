@@ -2280,6 +2280,18 @@ shared code in `js/events-common.js`; database in `supabase/events.sql`.
   called from `enquiries.html` and `students.html`. No SQL. Background: in Oct
   2026 a trial checklist sat on a mistaken guitar record while the piano lesson
   was booked on a second record of the same student.
+- **Ending lessons timed out and left them booked (Dec 2026).** A recurring series is generated years
+  ahead, so ending one cancels ~150-200 occurrences; through row-level security from the browser that
+  hit the statement timeout. "Cancel this + all future" (lessons.html `cancelOccurrence`) then marked
+  the *lesson* cancelled anyway, so the End enrolment checklist's "End date set for lessons"
+  (`lessons_ended` = no active lesson) ticked as verified while the occurrences were still in the
+  calendar, and `endLessonsOnDate` never reached re-dating the "Mark student inactive" task (left on its
+  placeholder: last scheduled lesson + 7 days = 2029). Now `cancelOccurrencesFrom(lessonIds, fromDate)`
+  (js/processes.js) cancels through the admin-only database function `cancel_occurrences_from()`
+  (`supabase/cancel-occurrences-fn.sql`), falls back to retried batches of 25, and every caller marks the
+  lesson cancelled only after it succeeds. `createProcessTasks` no longer uses a last-lesson date more
+  than 180 days away for that task (due in a week instead). The SQL file also holds the repair for a
+  half-ended student and a query listing any others in that state.
 - **Teacher dashboard timeouts after marking attendance (Dec 2026).** Teachers got "canceling
   statement due to statement timeout" after marking, sometimes for 6-10 refreshes. After each mark
   `dashboard-teacher.html` re-ran four `schedule_view` scans at once; the worst was the *Unmarked* tile,

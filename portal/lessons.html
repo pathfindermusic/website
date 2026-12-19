@@ -5429,13 +5429,20 @@ async function cancelOccurrence(scope) {
     // The series ends here. Marking the lesson cancelled frees the slot
     // for rebooking (clash detection only considers active lessons) and
     // stops the remaining occurrences cluttering the grid.
-    const { error: oErr } = await db.from('lesson_occurrences')
-      .update({ status: 'cancelled' })
-      .eq('lesson_id', lessonId).gte('date', occDate);
+    //
+    // The lesson itself is only marked cancelled once EVERY occurrence has
+    // been. Done independently, a timeout on the occurrences still flipped
+    // the lesson to cancelled — the page then looked ended but the lessons
+    // stayed in the calendar and could not be found again to retry.
+    const { error: oErr } = await cancelOccurrencesFrom([lessonId], occDate);
+    if (oErr) {
+      showToast('Could not cancel the lessons (' + oErr.message + '). Nothing has been marked cancelled — please try again.', 'error');
+      return;
+    }
     const { error: lErr } = await db.from('lessons')
       .update({ status: 'cancelled' }).eq('id', lessonId);
-    if (oErr || lErr) {
-      showToast('Could not fully cancel: ' + (oErr?.message ?? lErr?.message), 'error');
+    if (lErr) {
+      showToast('Could not fully cancel: ' + lErr.message, 'error');
       return;
     }
     showToast('This and all future lessons cancelled.', 'success');
@@ -5443,13 +5450,15 @@ async function cancelOccurrence(scope) {
   } else if (scope === 'all') {
     // Only cancel from today onwards — past occurrences are history and
     // may already carry attendance records.
-    const { error: oErr2 } = await db.from('lesson_occurrences')
-      .update({ status: 'cancelled' })
-      .eq('lesson_id', lessonId).gte('date', today);
+    const { error: oErr2 } = await cancelOccurrencesFrom([lessonId], today);
+    if (oErr2) {
+      showToast('Could not cancel the lessons (' + oErr2.message + '). Nothing has been marked cancelled — please try again.', 'error');
+      return;
+    }
     const { error: lErr2 } = await db.from('lessons')
       .update({ status: 'cancelled' }).eq('id', lessonId);
-    if (oErr2 || lErr2) {
-      showToast('Could not fully cancel: ' + (oErr2?.message ?? lErr2?.message), 'error');
+    if (lErr2) {
+      showToast('Could not fully cancel: ' + lErr2.message, 'error');
       return;
     }
     showToast('Lesson series cancelled from today onwards.', 'success');
