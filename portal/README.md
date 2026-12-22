@@ -2280,6 +2280,14 @@ shared code in `js/events-common.js`; database in `supabase/events.sql`.
   called from `enquiries.html` and `students.html`. No SQL. Background: in Oct
   2026 a trial checklist sat on a mistaken guitar record while the piano lesson
   was booked on a second record of the same student.
+- **Root cause of the recurring "statement timeout": row-level security helpers run per row (Dec 2026).**
+  EXPLAIN ANALYZE of `schedule_view` as an admin showed 1,770 ms with RLS vs 20 ms without. The policies on
+  `lessons`, `lesson_occurrences`, `lesson_students`, `lesson_notes`, `attendance`, `students`, `studios` and
+  `teachers` call `get_my_role()`, `get_my_teacher_id()`, `get_my_student_id()`, `my_*_ids()` and `auth.uid()`
+  bare, so Postgres re-runs them for every row, and the admin test sits last in each OR. `supabase/rls-wrap-helper-calls.sql`
+  rewrites them with `ALTER POLICY` as `(SELECT fn())` (once per query; array helpers cast `::uuid[]`), one
+  transaction, same access rules, with a commented revert block. New policies should always be written that way.
+  The `profiles` policies were left alone (one ends in `OR true`, so every signed-in user can read all profiles).
 - **Lessons page: picking a student timed out (Dec 2026).** The Monthly view with a student filter was
   the one path still reading `schedule_view` (roster, attendance and cover work out for every row), narrowed
   by a long `lesson_id.in.(...) OR occurrence_id.in.(...)` list — so a student with many lessons on file
