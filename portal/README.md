@@ -2280,6 +2280,12 @@ shared code in `js/events-common.js`; database in `supabase/events.sql`.
   called from `enquiries.html` and `students.html`. No SQL. Background: in Oct
   2026 a trial checklist sat on a mistaken guitar record while the piano lesson
   was booked on a second record of the same student.
+- **Lessons page: fewer sequential requests (Dec 2026).** After the RLS fix each query is fast, so what is
+  left is round trips. `loadStudents()` no longer waits on `student_instruments` (loaded in the background;
+  `instrByStudent` is `null` until it arrives and the Add Lesson heads-up is skipped meanwhile), and the daily /
+  weekly / teacher-grid loaders fetch a student's login profile only when the student has no name of their own
+  (almost never). `loadDailyView()` runs the roster, attendance and one-off-cancellation lookups together instead
+  of one after another. Measure with DevTools > Network (filter `rest/v1`): the page should be ~4 requests deep.
 - **Root cause of the recurring "statement timeout": row-level security helpers run per row (Dec 2026).**
   EXPLAIN ANALYZE of `schedule_view` as an admin showed 1,770 ms with RLS vs 20 ms without. The policies on
   `lessons`, `lesson_occurrences`, `lesson_students`, `lesson_notes`, `attendance`, `students`, `studios` and

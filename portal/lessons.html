@@ -1025,7 +1025,7 @@ let weekStart       = getWeekStart(new Date());
 let allStudios      = [];
 let allTeachers     = [];
 let allStudents     = [];
-let instrByStudent  = {};   // student id -> lower-cased instruments on their profile (for the Add Lesson heads-up)
+let instrByStudent  = null; // student id -> lower-cased instruments on their profile (for the Add Lesson heads-up). null until loaded — the heads-up is skipped meanwhile
 let lessonStudents  = []; // students added to current lesson being edited
 let attByOccurrence = {}; // occurrenceId -> { studentId: status }, for the grid
 let allOccurrences  = []; // cached occurrences for current view
@@ -1134,7 +1134,9 @@ async function loadTeachers() {
 async function loadStudents() {
   const { data: sData } = await db.from('students')
     .select('id,user_id,status,first_name,last_name').in('status', ['active','trial']);
-  const userIds = (sData ?? []).map(s => s.user_id);
+  // Only students with no name of their own need their login's profile
+  // looked up — nearly all have one, so this is usually no request at all.
+  const userIds = (sData ?? []).filter(s => !(s.first_name || s.last_name)).map(s => s.user_id).filter(Boolean);
   const { data: pData } = userIds.length > 0
     ? await db.from('profiles').select('id,first_name,last_name').in('id', userIds)
     : { data: [] };
@@ -1154,20 +1156,25 @@ async function loadStudents() {
   });
 
   // What each student plays, so Add Lesson can say when a booking is for an
-  // instrument that isn't on their profile. Advisory only: failing to load
-  // it just means no heads-up.
-  try {
-    const rows = [];
-    for (let from = 0; ; from += 1000) {
-      const { data: part, error } = await db.from('student_instruments')
-        .select('student_id,instrument').order('student_id').range(from, from + 999);
-      if (error) throw error;
-      rows.push(...(part ?? []));
-      if (!part || part.length < 1000) break;
-    }
-    instrByStudent = {};
-    rows.forEach(r => { (instrByStudent[r.student_id] ??= []).push(String(r.instrument).toLowerCase()); });
-  } catch (e) { instrByStudent = null; console.warn('student_instruments not loaded:', e?.message); }
+  // instrument that isn't on their profile. Advisory only, and only needed
+  // once someone opens Add Lesson — so it loads in the background instead
+  // of holding up the schedule (instrByStudent stays null until it is in,
+  // and the heads-up is simply skipped until then).
+  (async () => {
+    try {
+      const rows = [];
+      for (let from = 0; ; from += 1000) {
+        const { data: part, error } = await db.from('student_instruments')
+          .select('student_id,instrument').order('student_id').range(from, from + 999);
+        if (error) throw error;
+        rows.push(...(part ?? []));
+        if (!part || part.length < 1000) break;
+      }
+      const map = {};
+      rows.forEach(r => { (map[r.student_id] ??= []).push(String(r.instrument).toLowerCase()); });
+      instrByStudent = map;
+    } catch (e) { instrByStudent = null; console.warn('student_instruments not loaded:', e?.message); }
+  })();
 
   const filterSel = document.getElementById('filterStudent');
   if (filterSel) {
@@ -1743,17 +1750,22 @@ async function loadDailyView() {
   // member or an occurrence-only guest, so this one filter catches
   // both (splitRosterRows below sorts out which is which).
   const lessonIds = [...new Set((occData ?? []).map(o => o.lessons?.id).filter(Boolean))];
-  const { data: lsData } = lessonIds.length > 0
-    ? await db.from('lesson_students')
-        .select('lesson_id,student_id,added_for_occurrence_id').in('lesson_id', lessonIds)
-    : { data: [] };
-
   // Attendance too, so the grid can show it without opening each lesson
   const occIds = (occData ?? []).map(o => o.id);
-  const { data: attData } = occIds.length > 0
-    ? await db.from('attendance')
-        .select('lesson_occurrence_id,student_id,status').in('lesson_occurrence_id', occIds)
-    : { data: [] };
+  // These three only need the occurrences, not each other — one round
+  // trip's wait instead of three in a row.
+  const [{ data: lsData }, { data: attData }, oneOffD] = await Promise.all([
+    lessonIds.length > 0
+      ? db.from('lesson_students')
+          .select('lesson_id,student_id,added_for_occurrence_id').in('lesson_id', lessonIds)
+      : { data: [] },
+    occIds.length > 0
+      ? db.from('attendance')
+          .select('lesson_occurrence_id,student_id,status').in('lesson_occurrence_id', occIds)
+      : { data: [] },
+    oneOffCancelledIds((occData ?? [])
+      .filter(o => o.lessons?.status !== 'active' && o.status === 'cancelled').map(o => o.id)),
+  ]);
 
   attByOccurrence = {};
   (attData ?? []).forEach(a => {
@@ -1765,7 +1777,8 @@ async function loadDailyView() {
   const { data: spData } = studentIds.length > 0
     ? await db.from('students').select('id,user_id,first_name,last_name').in('id', studentIds)
     : { data: [] };
-  const spUserIds = (spData ?? []).map(s => s.user_id);
+  // Only students with no name of their own need their login's profile
+  const spUserIds = (spData ?? []).filter(s => !(s.first_name || s.last_name)).map(s => s.user_id).filter(Boolean);
   const { data: spProfiles } = spUserIds.length > 0
     ? await db.from('profiles').select('id,first_name,last_name').in('id', spUserIds)
     : { data: [] };
@@ -1785,8 +1798,6 @@ async function loadDailyView() {
   // ad-hoc guest added for that specific occurrence.
   const rosterMaps = splitRosterRows(lsData);
 
-  const oneOffD = await oneOffCancelledIds((occData ?? [])
-    .filter(o => o.lessons?.status !== 'active' && o.status === 'cancelled').map(o => o.id));
   allOccurrences = (occData ?? []).map(o => ({
     ...o,
     lessonStudents: rosterFor(o.lessons?.id ?? o.lesson_id, o.id, rosterMaps),
@@ -2248,7 +2259,8 @@ async function loadTeacherWeekGrid(teacherId) {
   const { data: spData } = studentIds.length > 0
     ? await db.from('students').select('id,user_id,first_name,last_name').in('id', studentIds)
     : { data: [] };
-  const spUserIds = (spData ?? []).map(s => s.user_id);
+  // Only students with no name of their own need their login's profile
+  const spUserIds = (spData ?? []).filter(s => !(s.first_name || s.last_name)).map(s => s.user_id).filter(Boolean);
   const { data: spProfiles } = spUserIds.length > 0
     ? await db.from('profiles').select('id,first_name,last_name').in('id', spUserIds)
     : { data: [] };
@@ -2627,7 +2639,8 @@ async function loadWeeklyView() {
   const { data: spData } = studentIds.length > 0
     ? await db.from('students').select('id,user_id,first_name,last_name').in('id', studentIds)
     : { data: [] };
-  const spUserIds = (spData ?? []).map(s => s.user_id);
+  // Only students with no name of their own need their login's profile
+  const spUserIds = (spData ?? []).filter(s => !(s.first_name || s.last_name)).map(s => s.user_id).filter(Boolean);
   const { data: spProfiles } = spUserIds.length > 0
     ? await db.from('profiles').select('id,first_name,last_name').in('id', spUserIds)
     : { data: [] };
@@ -5624,7 +5637,8 @@ async function previewAgenda() {
   const { data: spData } = studentIds.length > 0
     ? await db.from('students').select('id,user_id,first_name,last_name').in('id', studentIds)
     : { data: [] };
-  const spUserIds = (spData ?? []).map(s => s.user_id);
+  // Only students with no name of their own need their login's profile
+  const spUserIds = (spData ?? []).filter(s => !(s.first_name || s.last_name)).map(s => s.user_id).filter(Boolean);
   const { data: spProfiles } = spUserIds.length > 0
     ? await db.from('profiles').select('id,first_name,last_name').in('id', spUserIds)
     : { data: [] };
