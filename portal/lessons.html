@@ -1395,7 +1395,10 @@ async function oneOffCancelledIds(occIds) {
   }
 }
 
-async function monthRowsLight(first, last, { studioId, statusF, teacherId }) {
+// `lessonIds` / `occurrenceIds` narrow it to one student's lessons (their
+// series, plus any single occurrence they were added to as a guest) — the
+// student filter. Without them it is everyone.
+async function monthRowsLight(first, last, { studioId, statusF, teacherId, lessonIds: onlyLessons = null, occurrenceIds: onlyOccs = null }) {
   // Week-sized slices: each is the same size of query the weekly view runs.
   const slices = [];
   for (let s = new Date(first); s <= last; ) {
@@ -1405,16 +1408,39 @@ async function monthRowsLight(first, last, { studioId, statusF, teacherId }) {
     s = new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1);
   }
 
-  const occParts = await Promise.all(slices.map(([a, b]) => lmPaged(() => {
-    let q = db.from('lesson_occurrences')
-      .select(`id,date,status,is_online,is_makeup,substitute_teacher_id,substitute_name,
-               lessons(id,teacher_id,studio_id,instrument,start_time,lesson_type,status)`)
-      .gte('date', a).lte('date', b).order('date').order('id');
+  const OCC_COLS = `id,date,status,is_online,is_makeup,substitute_teacher_id,substitute_name,
+               lessons(id,teacher_id,studio_id,instrument,start_time,lesson_type,status)`;
+  const narrow = q => {
     if (studioId) q = q.eq('lessons.studio_id', studioId);
     if (teacherId) q = q.eq('lessons.teacher_id', teacherId);
     if (statusF)  q = q.eq('status', statusF);
     return q;
-  })));
+  };
+  const monthFrom = toISODate(first), monthTo = toISODate(last);
+
+  let occParts;
+  if (onlyLessons || onlyOccs) {
+    // One student: look up exactly their lessons, a batch of ids at a time.
+    // Nothing here goes near schedule_view, and no query carries a long
+    // "id in (...) OR id in (...)" list — that combination, against the
+    // view, is what timed out for students with many lessons on file.
+    const [byLesson, byOcc] = await Promise.all([
+      lmByIds(onlyLessons ?? [], c => narrow(db.from('lesson_occurrences').select(OCC_COLS)
+        .in('lesson_id', c).gte('date', monthFrom).lte('date', monthTo)
+        .order('date').order('id'))),
+      lmByIds(onlyOccs ?? [], c => narrow(db.from('lesson_occurrences').select(OCC_COLS)
+        .in('id', c).gte('date', monthFrom).lte('date', monthTo)
+        .order('date').order('id'))),
+    ]);
+    const seen = new Set();
+    occParts = [[...byLesson, ...byOcc].filter(o => !seen.has(o.id) && seen.add(o.id))];
+  } else {
+    occParts = await Promise.all(slices.map(([a, b]) => lmPaged(() => {
+      let q = db.from('lesson_occurrences').select(OCC_COLS)
+        .gte('date', a).lte('date', b).order('date').order('id');
+      return narrow(q);
+    })));
+  }
   // Filtering on a joined column gives a LEFT join — occurrences from
   // other studios/teachers come back with lessons = null. Drop those.
   const occs = occParts.flat().filter(o => o.lessons);
@@ -1554,28 +1580,16 @@ async function loadMonthlyView() {
   }
 
   let data = [];
-  if (!studentId) {
-    // Everyone (optionally one studio / teacher / status): the light path
-    // — see monthRowsLight() for why schedule_view is avoided here.
-    try { data = await monthRowsLight(first, last, { studioId, statusF, teacherId }); }
-    catch (err) { if (myReq === monthReq) fail(err.message ?? String(err)); return; }
-  }
   const nothingToShow = studentId && !wantLessons.length && !wantOccurrences.length;
-  if (studentId && !nothingToShow) {
-    let q = db.from('schedule_view').select('*')   // includes is_makeup via the view
-      .gte('date', toISODate(first)).lte('date', toISODate(last))
-      .order('date').order('start_time');
-    if (studioId) q = q.eq('studio_id', studioId);
-    if (statusF)  q = q.eq('occurrence_status', statusF);
-    if (studentId || teacherId) {
-      const parts = [];
-      if (wantLessons.length)     parts.push(`lesson_id.in.(${wantLessons.join(',')})`);
-      if (wantOccurrences.length) parts.push(`occurrence_id.in.(${wantOccurrences.join(',')})`);
-      q = q.or(parts.join(','));
-    }
-    const res = await q;
-    if (res.error) { if (myReq === monthReq) fail(res.error.message); return; }
-    data = res.data ?? [];
+  if (!nothingToShow) {
+    // Everyone, or one student / teacher: the light path — see
+    // monthRowsLight() for why schedule_view is avoided here.
+    try {
+      data = await monthRowsLight(first, last, {
+        studioId, statusF, teacherId: studentId ? '' : teacherId,
+        ...(studentId ? { lessonIds: wantLessons, occurrenceIds: wantOccurrences } : {}),
+      });
+    } catch (err) { if (myReq === monthReq) fail(err.message ?? String(err)); return; }
   }
   if (myReq !== monthReq) return;   // a newer load has taken over
 

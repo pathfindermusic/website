@@ -2280,6 +2280,12 @@ shared code in `js/events-common.js`; database in `supabase/events.sql`.
   called from `enquiries.html` and `students.html`. No SQL. Background: in Oct
   2026 a trial checklist sat on a mistaken guitar record while the piano lesson
   was booked on a second record of the same student.
+- **Lessons page: picking a student timed out (Dec 2026).** The Monthly view with a student filter was
+  the one path still reading `schedule_view` (roster, attendance and cover work out for every row), narrowed
+  by a long `lesson_id.in.(...) OR occurrence_id.in.(...)` list — so a student with many lessons on file
+  could time out every time. `loadMonthlyView` now uses `monthRowsLight()` for a student too, passing
+  `lessonIds` / `occurrenceIds` (the student's series and any one-off guest occurrences), fetched in batches
+  of 80; nothing in the Lessons page's student view touches `schedule_view` any more.
 - **Ending lessons timed out and left them booked (Dec 2026).** A recurring series is generated years
   ahead, so ending one cancels ~150-200 occurrences; through row-level security from the browser that
   hit the statement timeout. "Cancel this + all future" (lessons.html `cancelOccurrence`) then marked
